@@ -33,15 +33,17 @@ interface Case {
   };
   inputs: {
     halves: { octets_text: string }[];
-    binding: { octets_text: string };
+    binding: { media_type: string; octets_text: string };
     revocations?: { octets_text: string }[];
     credential?: { octets_text: string };
     revocation_list?: { declaration: Obj; octets_text: string };
+    jwks?: { octets_text: string }[];
   };
   expected: {
     binding: {
-      claim: string;
-      binding_digest: string;
+      claim: string | null;
+      binding_digest: string | null;
+      keys?: string[];
       properties: Record<string, string>;
       binds_pair: boolean;
       applies: boolean;
@@ -131,12 +133,13 @@ function inputs(c: Case): {
 }
 
 describe("controller-binding-v0 vectors", () => {
-  it("has 66 cases", () => expect(corpus.cases).toHaveLength(66));
+  it("has 105 cases", () => expect(corpus.cases).toHaveLength(105));
   for (const c of corpus.cases)
     it(c.id, async () => {
       const { keys, times } = inputs(c);
       const options: BindingOptions = {
         revocations: (c.inputs.revocations ?? []).map((r) => r.octets_text),
+        jwks: (c.inputs.jwks ?? []).map((k) => k.octets_text),
         ...(c.inputs.credential === undefined
           ? {}
           : { credential: c.inputs.credential.octets_text }),
@@ -167,8 +170,28 @@ describe("controller-binding-v0 vectors", () => {
         options,
       );
       const want = c.expected.binding;
-      expect(report.claim).toBe(want.claim);
-      expect(report.bindingDigest).toBe(want.binding_digest);
+      // A malformed JWT binding (CB §3.4) names no claim and has no digest:
+      // null in the vectors, absent here.
+      expect(report.claim ?? null).toBe(want.claim);
+      expect(report.bindingDigest ?? null).toBe(want.binding_digest);
+      if (c.inputs.binding.media_type === "application/jwt")
+        // A JWT binding names its keys only once its P-256 key is known (CB §3.4).
+        expect(report.keys).toEqual(want.keys);
+      if (want.keys !== undefined) {
+        // The halves are under two Ed25519 keys, so check the JWT's own pair in both
+        // orders: it applies exactly when the properties say so (CB §6.2).
+        const p = want.properties;
+        const own =
+          p.controller_binding_form === STATUS_PASS &&
+          p.controller_binding_signatures === STATUS_PASS &&
+          p.controller_binding_window === STATUS_PASS &&
+          p.controller_binding_revocation !== STATUS_FAIL;
+        const [k0, k1] = want.keys as [string, string];
+        expect(bindingBindsPair(report, k1, k0)).toBe(true);
+        expect(bindingBindsPair(report, k0, k1)).toBe(true);
+        expect(bindingAppliesTo(report, k1, k0)).toBe(own);
+        expect(bindingAppliesTo(report, k0, k1)).toBe(own);
+      }
       expect(report.properties).toEqual(want.properties);
       expect(bindingBindsPair(report, keys[0], keys[1])).toBe(want.binds_pair);
       expect(bindingAppliesTo(report, keys[0], keys[1])).toBe(want.applies);

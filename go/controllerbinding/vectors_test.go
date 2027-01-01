@@ -43,6 +43,8 @@ type vectorCase struct {
 		Binding     octets   `json:"binding"`
 		Revocations []octets `json:"revocations"`
 		Credential  *octets  `json:"credential"`
+		// JWKs are delivered beside a JWT binding (CB §3.4).
+		JWKs []octets `json:"jwks"`
 		// RevocationList is a declared revocation list (CB §5.1).
 		RevocationList *struct {
 			Declaration json.RawMessage `json:"declaration"`
@@ -52,7 +54,8 @@ type vectorCase struct {
 	Expected struct {
 		Binding struct {
 			Claim          *string           `json:"claim"`
-			BindingDigest  string            `json:"binding_digest"`
+			BindingDigest  *string           `json:"binding_digest"`
+			Keys           []string          `json:"keys"`
 			Properties     map[string]string `json:"properties"`
 			BindsPair      bool              `json:"binds_pair"`
 			Applies        bool              `json:"applies"`
@@ -75,7 +78,7 @@ func readCorpus(t *testing.T) corpus {
 	require.NoError(t, err)
 	var c corpus
 	require.NoError(t, json.Unmarshal(data, &c))
-	require.Len(t, c.Cases, 66)
+	require.Len(t, c.Cases, 105)
 	return c
 }
 
@@ -129,6 +132,9 @@ func runCase(t *testing.T, c vectorCase, credentialMethod string) (cb.Report, [2
 	for _, r := range c.Inputs.Revocations {
 		opts.Revocations = append(opts.Revocations, []byte(r.OctetsText))
 	}
+	for _, k := range c.Inputs.JWKs {
+		opts.JWKs = append(opts.JWKs, []byte(k.OctetsText))
+	}
 	if c.Inputs.Credential != nil {
 		opts.Credential = []byte(c.Inputs.Credential.OctetsText)
 	}
@@ -147,15 +153,38 @@ func runCase(t *testing.T, c vectorCase, credentialMethod string) (cb.Report, [2
 	return cb.Verify([]byte(c.Inputs.Binding.OctetsText), times, opts), keys, times
 }
 
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 func TestVectors(t *testing.T) {
 	data := readCorpus(t)
 	for _, c := range data.Cases {
 		t.Run(c.ID, func(t *testing.T) {
 			report, keys, _ := runCase(t, c, data.CredentialMethod)
 			want := c.Expected.Binding
-			require.NotNil(t, want.Claim)
-			assert.Equal(t, *want.Claim, report.Claim)
-			assert.Equal(t, want.BindingDigest, report.BindingDigest)
+			// A malformed JWT binding (CB §3.4) names no claim and has no
+			// digest: null in the vectors, empty here.
+			assert.Equal(t, deref(want.Claim), report.Claim)
+			assert.Equal(t, deref(want.BindingDigest), report.BindingDigest)
+			if want.Keys != nil || !json.Valid([]byte(c.Inputs.Binding.OctetsText)) {
+				// A JWT binding names its keys only once its P-256 key is known (CB §3.4).
+				assert.Equal(t, want.Keys, report.Keys)
+			}
+			if len(want.Keys) == 2 {
+				// The halves are under two Ed25519 keys, so check the JWT's own pair in both
+				// orders: it applies exactly when the properties say so (CB §6.2).
+				p := want.Properties
+				own := p[cb.PropertyForm] == er.StatusPass && p[cb.PropertySignatures] == er.StatusPass &&
+					p[cb.PropertyWindow] == er.StatusPass && p[cb.PropertyRevocation] != er.StatusFail
+				k0, k1 := want.Keys[0], want.Keys[1]
+				assert.True(t, report.BindsPair(k1, k0) && report.BindsPair(k0, k1))
+				assert.Equal(t, own, report.AppliesTo(k1, k0))
+				assert.Equal(t, own, report.AppliesTo(k0, k1))
+			}
 			assert.Equal(t, want.Properties, report.Properties)
 			assert.Equal(t, want.BindsPair, report.BindsPair(keys[0], keys[1]))
 			assert.Equal(t, want.Applies, report.AppliesTo(keys[0], keys[1]))

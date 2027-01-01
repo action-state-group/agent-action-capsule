@@ -21,6 +21,12 @@
 //! (§4.1), with k256. A `p256` key verifies ECDSA P-256 with SHA-256 over
 //! the signed octets, low-S only (§4.1), with p256.
 //!
+//! A binding given as a JWT (§3.4) is read too: an ES256 signature by a
+//! P-256 key, found among the caller's [`Options::jwks`] by its RFC 7638
+//! thumbprint, with high-S accepted, and a `pop` by the Ed25519 key `sub`.
+//! It is reported as a `same_controller_asserted` binding, and it names no
+//! keys until its P-256 key is known.
+//!
 //! Records, statements and lists are read with a strict decoder: a
 //! duplicate member name, invalid UTF-8 or an unpaired surrogate makes them
 //! unreadable. Numbers are read as JSON numbers, so a `created_at` of `-1`
@@ -63,6 +69,10 @@ pub const CLAIM_SAME_ORGANIZATION: &str = "same_organization_credentialed";
 /// The verification methods of CB §3.2, both implemented here.
 pub const METHOD_DUAL_SIGNATURE: &str = "dual_signature/0";
 pub const METHOD_DUAL_SIGNATURE_CREDENTIAL: &str = "dual_signature_credential/0";
+/// The method of a JWT binding (CB §3.4).
+pub const METHOD_JWT_ES256_POP: &str = "jwt_es256_pop/0";
+/// The `typ` values a JWT binding may carry (CB §3.4).
+pub const JWT_TYPES: [&str; 2] = ["capsule-key-binding+jwt", "arbiter-key-binding+jwt"];
 
 /// The key types of CB §3.3.
 pub const KEY_ED25519: &str = "ed25519";
@@ -313,6 +323,10 @@ pub struct Options {
     /// Credential checks by `credential.method`. A method with no entry is
     /// not implemented: `NOT_CHECKED`.
     pub credential_verifiers: BTreeMap<String, CredentialVerifier>,
+    /// JSON Web Keys delivered beside a JWT binding, as received (CB §3.4).
+    /// The one whose RFC 7638 thumbprint is the JWT's `kid` is its P-256
+    /// key; which key to accept for a past time is the caller's trust policy.
+    pub jwks: Vec<Vec<u8>>,
 }
 
 /// What a verifier reports for one binding record (CB §7).
@@ -427,6 +441,9 @@ pub fn pair_independence(a: &str, b: &str, reports: &[Report]) -> IssuerIndepend
 /// `times`: for a pair under IP §6.7.4, each member's `issued_at`. With no
 /// time the window is `NOT_CHECKED`, so the binding does not apply.
 pub fn verify(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
+    if is_jwt(record) {
+        return verify_jwt(record, times, opts);
+    }
     let mut report = Report {
         claim: None,
         keys: None,
@@ -473,30 +490,15 @@ pub fn verify(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
 
     let not_before = instant(report.not_before.as_deref());
     let not_after = instant(report.not_after.as_deref());
-    let window = match (times.is_empty(), not_before, not_after) {
-        (true, _, _) => Status::NotChecked,
-        (false, Some(nb), Some(na)) if times.iter().all(|t| nb <= *t && *t < na) => Status::Pass,
-        _ => Status::Fail,
-    };
-    report.properties.insert(PROPERTY_WINDOW, window);
-
-    let mut statements: Vec<Value> = opts
-        .revocations
-        .iter()
-        .filter_map(|o| decode_binding(o))
-        .collect();
-    if let Some(list) = &opts.revocation_list {
-        statements.extend(list_entries(&list.list).unwrap_or_default());
-    }
-    let mut revocation = revocation_status(&digest, &keys, &types, times, &statements);
-    if let Some(list) = &opts.revocation_list {
-        let list_report = list_report(list, &digest, times);
-        if list_report.counts && revocation != Status::Fail {
-            revocation = Status::Pass;
-        }
-        report.revocation_list = Some(list_report);
-    }
-    report.properties.insert(PROPERTY_REVOCATION, revocation);
+    window_and_revocation(
+        &mut report,
+        &digest,
+        &keys,
+        &types,
+        not_before.zip(not_after),
+        times,
+        opts,
+    );
 
     let claim = report.claim.clone().unwrap_or_default();
     if claim == CLAIM_SAME_ORGANIZATION {
@@ -511,6 +513,301 @@ pub fn verify(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
         if report.property(PROPERTY_CREDENTIAL) == Some(Status::Pass) {
             report.proves.push(PROVES_CREDENTIALED);
         }
+    }
+    report
+}
+
+/// `controller_binding_window` and `controller_binding_revocation` (CB §5,
+/// §5.1, §6.1), the same for both encodings (§3.4).
+fn window_and_revocation(
+    report: &mut Report,
+    digest: &str,
+    keys: &[String],
+    types: &[String],
+    window: Option<(UtcTime, UtcTime)>,
+    times: &[UtcTime],
+    opts: &Options,
+) {
+    let status = match (times.is_empty(), window) {
+        (true, _) => Status::NotChecked,
+        (false, Some((nb, na))) if times.iter().all(|t| nb <= *t && *t < na) => Status::Pass,
+        _ => Status::Fail,
+    };
+    report.properties.insert(PROPERTY_WINDOW, status);
+
+    let mut statements: Vec<Value> = opts
+        .revocations
+        .iter()
+        .filter_map(|o| decode_binding(o))
+        .collect();
+    if let Some(list) = &opts.revocation_list {
+        statements.extend(list_entries(&list.list).unwrap_or_default());
+    }
+    let mut revocation = revocation_status(digest, keys, types, times, &statements);
+    if let Some(list) = &opts.revocation_list {
+        let list_report = list_report(list, digest, times);
+        if list_report.counts && revocation != Status::Fail {
+            revocation = Status::Pass;
+        }
+        report.revocation_list = Some(list_report);
+    }
+    report.properties.insert(PROPERTY_REVOCATION, revocation);
+}
+
+// ---- the JWT encoding (CB §3.4) --------------------------------------------
+
+/// The largest `iat` or `exp`: 9999-12-31T23:59:59Z, a time of IP §5.2.
+const MAX_NUMERIC_DATE: u64 = 253_402_300_799;
+/// The payload members `pop` signs (the first five), and with `pop` the
+/// members the binding digest covers (CB §3.4).
+const DIGEST_MEMBERS: [&str; 6] = ["iss", "sub", "kid", "iat", "exp", "pop"];
+
+/// Three base64url segments joined by `.` (CB §3.4). Octets that are not
+/// are read as a binding record.
+fn is_jwt(record: &[u8]) -> bool {
+    let segments: Vec<&[u8]> = record.split(|b| *b == b'.').collect();
+    segments.len() == 3
+        && segments.iter().all(|s| {
+            !s.is_empty()
+                && s.iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
+        })
+}
+
+/// Unpadded base64url that encodes back to itself (CB §3.4).
+fn b64url(segment: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let raw = engine.decode(segment).ok()?;
+    (engine.encode(&raw) == segment).then_some(raw)
+}
+
+fn b64url_text(raw: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+}
+
+/// An integer NumericDate from 0 to 9999-12-31T23:59:59Z (CB §3.4).
+fn numeric_date(v: &Value) -> Option<i64> {
+    v.as_u64()
+        .filter(|n| *n <= MAX_NUMERIC_DATE)
+        .and_then(|n| i64::try_from(n).ok())
+}
+
+/// A well-formed JWT binding (CB §3.4).
+struct Jwt {
+    kid: String,
+    sub: String,
+    iat: i64,
+    exp: i64,
+    payload: Map<String, Value>,
+    signing_input: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+/// The JWT binding in `record`, or `None` when it is malformed (CB §3.4).
+fn parse_jwt(record: &[u8]) -> Option<Jwt> {
+    let text = std::str::from_utf8(record).ok()?;
+    let segments: Vec<&str> = text.split('.').collect();
+    let raw: Vec<Vec<u8>> = segments.iter().map(|s| b64url(s)).collect::<Option<_>>()?;
+    let Some(Value::Object(header)) = decode_binding(&raw[0]) else {
+        return None;
+    };
+    let kid = header.get("kid").and_then(Value::as_str)?.to_owned();
+    let typ = header.get("typ").and_then(Value::as_str)?;
+    if !has_members(&header, &["alg", "typ", "kid"])
+        || header["alg"] != "ES256"
+        || !JWT_TYPES.contains(&typ)
+        || kid.len() != 43
+        || b64url(&kid).is_none()
+    {
+        return None;
+    }
+    let Some(Value::Object(payload)) = decode_binding(&raw[1]) else {
+        return None;
+    };
+    let mut names = vec!["iss", "sub", "kid", "iat", "exp", "pop"];
+    if payload.contains_key("cnf") {
+        names.push("cnf");
+    }
+    if !has_members(&payload, &names) || payload["kid"] != kid.as_str() {
+        return None;
+    }
+    let sub = payload["sub"].as_str().filter(|s| is_digest(s))?.to_owned();
+    let iat = numeric_date(&payload["iat"])?;
+    let exp = numeric_date(&payload["exp"])?;
+    if !payload["iss"].as_str().is_some_and(|s| !s.is_empty())
+        || !payload["pop"]
+            .as_str()
+            .is_some_and(|s| is_lower_hex(s, 128))
+        || iat >= exp
+    {
+        return None;
+    }
+    if let Some(cnf) = payload.get("cnf") {
+        let x = b64url_text(&hex::decode(&sub).ok()?);
+        if *cnf != serde_json::json!({"jwk": {"kty": "OKP", "crv": "Ed25519", "x": x}}) {
+            return None;
+        }
+    }
+    Some(Jwt {
+        kid,
+        sub,
+        iat,
+        exp,
+        payload,
+        signing_input: format!("{}.{}", segments[0], segments[1]).into_bytes(),
+        signature: raw[2].clone(),
+    })
+}
+
+/// The delivered JWK whose RFC 7638 thumbprint is `kid` (CB §3.4): `None`
+/// when none is, `Some(None)` when that JWK is not a point on P-256, and
+/// otherwise its key and SEC 1 compressed key identifier.
+fn jwk_for(jwks: &[Vec<u8>], kid: &str) -> Option<Option<(P256Key, String)>> {
+    for octets in jwks {
+        let Some(Value::Object(k)) = decode_binding(octets) else {
+            continue;
+        };
+        if k.get("kty") != Some(&Value::from("EC")) || k.get("crv") != Some(&Value::from("P-256")) {
+            continue;
+        }
+        let (Some(x), Some(y)) = (
+            k.get("x").and_then(Value::as_str),
+            k.get("y").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        // RFC 7638 §3.2: the required members in lexicographic order, no
+        // whitespace.
+        let members = serde_json::json!({"crv": "P-256", "kty": "EC", "x": x, "y": y});
+        let Some(thumbprint) = canonical(&members) else {
+            continue;
+        };
+        if b64url_text(&Sha256::digest(thumbprint.as_bytes())) != kid {
+            continue;
+        }
+        let point = match (b64url(x), b64url(y)) {
+            (Some(rx), Some(ry)) if rx.len() == 32 && ry.len() == 32 => {
+                let mut sec1 = vec![4u8];
+                sec1.extend(rx);
+                sec1.extend(ry);
+                // from_sec1_bytes refuses a point off the curve, x or y >= p
+                // included.
+                P256Key::from_sec1_bytes(&sec1).ok()
+            }
+            _ => None,
+        };
+        return Some(point.map(|key| {
+            let id = hex::encode(key.to_encoded_point(true).as_bytes());
+            (key, id)
+        }));
+    }
+    None
+}
+
+/// Seconds since the epoch as a time of IP §5.2.
+fn format_utc(seconds: i64) -> String {
+    let days = seconds.div_euclid(86_400);
+    let secs = seconds.rem_euclid(86_400);
+    // Civil date from days since 1970-01-01 (Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
+}
+
+/// A JWT binding (CB §3.4), reported as a binding record is.
+fn verify_jwt(record: &[u8], times: &[UtcTime], opts: &Options) -> Report {
+    let mut report = Report {
+        claim: None,
+        keys: None,
+        delegator: None,
+        not_before: None,
+        not_after: None,
+        binding_digest: None,
+        properties: BTreeMap::new(),
+        proves: Vec::new(),
+        revocation_list: None,
+    };
+    let Some(j) = parse_jwt(record) else {
+        report.properties.insert(PROPERTY_FORM, Status::Fail);
+        return report;
+    };
+    let subset = |names: &[&str]| -> Option<String> {
+        let members: Map<String, Value> = names
+            .iter()
+            .map(|n| ((*n).to_owned(), j.payload[*n].clone()))
+            .collect();
+        canonical(&Value::Object(members))
+    };
+    // Every member was checked in parse_jwt, so each has a JCS form.
+    let Some(digest_input) = subset(&DIGEST_MEMBERS) else {
+        report.properties.insert(PROPERTY_FORM, Status::Fail);
+        return report;
+    };
+    let digest = sha256_hex(&digest_input);
+    report.properties.insert(PROPERTY_FORM, Status::Pass);
+    report.claim = Some(CLAIM_SAME_CONTROLLER.to_owned());
+    report.binding_digest = Some(digest.clone());
+    report.not_before = Some(format_utc(j.iat));
+    report.not_after = Some(format_utc(j.exp));
+
+    // Until the P-256 key is known the binding names no pair; a revocation
+    // by sub is still read.
+    let mut keys = vec![j.sub.clone()];
+    let mut types = vec![KEY_ED25519.to_owned()];
+    let signatures = match jwk_for(&opts.jwks, &j.kid) {
+        None => Status::NotChecked,
+        Some(None) => Status::Fail,
+        Some(Some((key, id))) => {
+            let (first, second) = if j.sub < id {
+                ((j.sub.clone(), KEY_ED25519), (id, KEY_P256))
+            } else {
+                ((id, KEY_P256), (j.sub.clone(), KEY_ED25519))
+            };
+            keys = vec![first.0.clone(), second.0.clone()];
+            types = vec![first.1.to_owned(), second.1.to_owned()];
+            report.keys = Some([first.0, second.0]);
+            // from_slice refuses r or s of zero or at least n; a high-S
+            // signature is accepted here (CB §3.4, §9.6).
+            let es256 = P256Signature::from_slice(&j.signature)
+                .is_ok_and(|sig| key.verify(&j.signing_input, &sig).is_ok());
+            let pop = subset(&DIGEST_MEMBERS[..5])
+                .is_some_and(|input| verify_ed25519(&j.sub, &j.payload["pop"], input.as_bytes()));
+            if es256 && pop {
+                Status::Pass
+            } else {
+                Status::Fail
+            }
+        }
+    };
+    report.properties.insert(PROPERTY_SIGNATURES, signatures);
+    let window = Some((
+        UtcTime {
+            seconds: j.iat,
+            nanos: 0,
+        },
+        UtcTime {
+            seconds: j.exp,
+            nanos: 0,
+        },
+    ));
+    window_and_revocation(&mut report, &digest, &keys, &types, window, times, opts);
+    if signatures == Status::Pass {
+        let spec = claim_spec(CLAIM_SAME_CONTROLLER).expect("a known claim");
+        report.proves.extend([PROVES_CONTROL, spec.states]);
     }
     report
 }
@@ -850,8 +1147,8 @@ fn verify_nostr(key: &str, sig: &Value, version: &str, signed: &[u8]) -> bool {
 /// declaration that counts (§5.1).
 fn revocation_status(
     digest: &str,
-    keys: &[String; 2],
-    types: &[String; 2],
+    keys: &[String],
+    types: &[String],
     times: &[UtcTime],
     statements: &[Value],
 ) -> Status {

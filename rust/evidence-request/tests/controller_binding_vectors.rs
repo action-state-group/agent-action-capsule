@@ -1,5 +1,5 @@
 //! The Controller Binding v0 conformance vectors
-//! (`vectors/controller-binding-v0/vectors.json`, all 66 cases), read in
+//! (`vectors/controller-binding-v0/vectors.json`, all 105 cases), read in
 //! place and checked against the directory's `SHA256SUMS` first.
 //!
 //! Every case runs from its inputs alone, and every member of its
@@ -23,7 +23,7 @@ use evidence_request::time::{parse_utc, UtcTime};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-const CASES: usize = 66;
+const CASES: usize = 105;
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/controller-binding-v0")
@@ -156,6 +156,9 @@ fn run(case: &Value, credential_method: &str) -> Run {
     for r in inputs["revocations"].as_array().into_iter().flatten() {
         opts.revocations.push(octets(r));
     }
+    for k in inputs["jwks"].as_array().into_iter().flatten() {
+        opts.jwks.push(octets(k));
+    }
     if !inputs["credential"].is_null() {
         opts.credential = Some(octets(&inputs["credential"]));
     }
@@ -195,7 +198,7 @@ fn run(case: &Value, credential_method: &str) -> Run {
 }
 
 /// The report's binding block in the vectors' form.
-fn binding_block(r: &Report, keys: &[String; 2]) -> Value {
+fn binding_block(r: &Report, keys: &[String; 2], jwt: bool) -> Value {
     let properties: BTreeMap<&str, &str> =
         r.properties.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut block = serde_json::json!({
@@ -206,6 +209,11 @@ fn binding_block(r: &Report, keys: &[String; 2]) -> Value {
         "applies": r.applies_to(&keys[0], &keys[1]),
         "proves": r.proves,
     });
+    // A JWT binding names its keys once its P-256 key is known (CB §3.4);
+    // a binding record's keys are its own and are not in the vectors.
+    if let (true, Some(k)) = (jwt, &r.keys) {
+        block["keys"] = serde_json::json!(k);
+    }
     if let Some(l) = &r.revocation_list {
         // `reason` is a diagnostic, not in the vectors: it is there exactly
         // when the declaration does not count.
@@ -253,10 +261,35 @@ fn every_case_gives_its_whole_expected_block() {
 
         // The binding block, whole: an extra or missing member fails.
         assert_eq!(
-            binding_block(&report, &keys),
+            binding_block(
+                &report,
+                &keys,
+                case["inputs"]["binding"]["media_type"] == "application/jwt"
+            ),
             expected["binding"],
             "{id}: binding"
         );
+
+        if let Some(own_keys) = expected["binding"]["keys"].as_array() {
+            // The halves are under two Ed25519 keys, so check the JWT's own pair in both
+            // orders: it applies exactly when the properties say so (CB §6.2).
+            let (k0, k1) = (own_keys[0].as_str().unwrap(), own_keys[1].as_str().unwrap());
+            let p = &expected["binding"]["properties"];
+            let own = [
+                "controller_binding_form",
+                "controller_binding_signatures",
+                "controller_binding_window",
+            ]
+            .iter()
+            .all(|n| p[*n] == "PASS")
+                && p["controller_binding_revocation"] != "FAIL";
+            assert!(
+                report.binds_pair(k1, k0) && report.binds_pair(k0, k1),
+                "{id}"
+            );
+            assert_eq!(report.applies_to(k1, k0), own, "{id}");
+            assert_eq!(report.applies_to(k0, k1), own, "{id}");
+        }
 
         // issuer_independence (CB §7 item 4), and what IP §6.7.4 turns a
         // SATISFIED r-corroborated into under it.
