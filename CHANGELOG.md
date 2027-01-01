@@ -5759,7 +5759,7 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
   policy are explicit non-goals.
 - `spec/judge-record-family-v1.md` — added the Judge Record Family: eight companion JSON
   Schemas (`schemas/judge/*.json`) unifying two previously-divergent record families for the
-  same two capsules (`evaluation-compiler` fixtures vs. `capsule-judge`'s
+  same two capsules (`evaluation-compiler` fixtures vs. a private judge's
   `judge_judgment`/`judge_adjudication`) into one — `contract-compile/v1` (`producer_claim`),
   `evaluation-report/v1` (`semantic_judgment`; per-case `met`/`not_met`/`not_evaluable`),
   `close/v1` (`producer_claim`; period + counts + head + optional reconcile), `sample-manifest/v1`
@@ -5770,7 +5770,7 @@ shipped in 0.5.0 / `go/v0.5.x` is byte-identical, and the -05 cases are added be
   `evaluation-report/v1` is the single-party case of the same adjudication shape rather than a
   parallel one. `epistemic_type` is fixed per schema and vendored from the Evidence Layer's closed
   set (`schemas/vendor/epistemic-types.json`), held in sync by a three-way parity check (schema
-  `const`, python-side table, vendored set) with its own mutant check. §9 maps every old capsule-judge/capsule-emit-mesh
+  `const`, python-side table, vendored set) with its own mutant check. §9 maps every old judge/capsule-emit-mesh
   field onto this family so the pin/drift port is mechanical.
 - `spec/draft-mih-scitt-agent-action-capsule-05.md` — retention-undertaking declaration and
   cross-algorithm re-anchoring format (#118); corrected the selective-disclosure I-D reference
