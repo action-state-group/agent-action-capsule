@@ -1,0 +1,1 @@
+- **Breaking (TypeScript):** graph closure of a Bundle with records fails for `completeness.closure_depth: null` (`closure_depth_invalid`) and `completeness.missing: null` (`missing_malformed`), as in Python, Go and Rust (#1267). Only an absent member takes its default. `vectors/bundle/strict` has a case for each.

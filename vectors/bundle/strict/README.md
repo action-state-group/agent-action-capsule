@@ -427,6 +427,8 @@ checkpoint is signed by another, the log key.
 | `neg-mldsa-record-signature-altered` | an ML-DSA-65 record whose signature is altered, its signer's key supplied (`candidate_keys`) | INVALID, `producer_signature_invalid`; `expect_without_mldsa` INCOMPLETE |
 | `neg-record-edited` | a record edited after signing | INVALID |
 | `neg-record-duplicate` | the third record appears twice | INVALID |
+| `neg-completeness-closure-depth-null` | `completeness.closure_depth` is `null`, not absent | INVALID, `closure_depth_invalid` |
+| `neg-completeness-missing-null` | `completeness.missing` is `null`, not absent | INVALID, `missing_malformed` |
 | `incomplete-producer-selected` | records 1 and 3 of 3, producer-selected | INCOMPLETE |
 | `neg-producer-selected-proof-invalid` | the same with one inclusion proof edited | INVALID |
 | `neg-producer-selected-certificate-log-id` | producer-selected: the certificate's `log_id` is not the signed one | INVALID |

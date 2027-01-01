@@ -110,17 +110,17 @@ Evidence Request cases divide by role. A **requester** runs `carries`, `digest`,
 | `vectors/bundle/composed/` | 9 | -01 | `composed_digest`, `canonical_preimage`, member results, closure, joins, corroboration |
 | `vectors/bundle/composed-controller-binding/` | 15 | -02 | the same |
 | `vectors/bundle/composed-history/` | 30 | -03 | the same |
-| `vectors/bundle/composed-key-source/` | 18 | -03 | the same |
+| `vectors/bundle/composed-key-source/` | 21 | -03 | the same |
 | `vectors/bundle/composed-signature-profiles/` | 50 | -03 | each signature's `state` |
 | `vectors/pq-mldsa/same-key/` | 6 | -04 | as for `composed/` |
 | `vectors/bundle/producer-key/` | 10 | -01, -03 | `bundle_digest`, `signature`, `declared_producer_keys`, `stamp` |
-| `vectors/bundle/record-keys/` | 34 | -05 | `producer_signature`, `key_source`, `malformed_block`, `ignored`, `stamp` |
-| `vectors/bundle/certificate-mode/` | 9 | -02 | the three claims; the finding codes -04 names |
+| `vectors/bundle/record-keys/` | 35 | -05 | `producer_signature`, `key_source`, `malformed_block`, `ignored`, `stamp` |
+| `vectors/bundle/certificate-mode/` | 24 | -02 | the three claims; the finding codes -04 names |
 | `vectors/bundle/non-record-leaves/` | 26 | -02 | the three claims; the finding codes -04 names |
-| `vectors/bundle/category-coverage/` | 36 | -02, -04 | each `category_coverage_*` result |
-| `vectors/bundle/parent-log-witness/` | 38 | -03 | `extension_status`; the `parent_witness_*` codes -04 names |
+| `vectors/bundle/category-coverage/` | 38 | -02, -04 | each `category_coverage_*` result |
+| `vectors/bundle/parent-log-witness/` | 46 | -03 | `extension_status`; the `parent_witness_*` codes -04 names |
 | `vectors/bundle/fragment/` | 7 | Fragment Codec | token and payload, both ways (packer and reader) |
-| `vectors/bundle/strict/` | 178 | -01, plus verifier extensions | the three claims; see below |
+| `vectors/bundle/strict/` | 182 | -01, plus verifier extensions | the three claims; see below |
 | `vectors/bundle/verifier-batch/` | 32 | not stated by the set | the three claims; see below |
 
 "The three claims" are graph closure, interval coverage and per-record
