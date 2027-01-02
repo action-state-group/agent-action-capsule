@@ -12,6 +12,8 @@ import {
   loadCheckpointMetadata,
   EARLIER_FORM_FINDING,
   isEarlierForm,
+  isLaterForm,
+  LATER_FORM_FINDING,
   requireCheckpointKeySupport,
   signedCheckpointFields,
   snapshotCheckpointKeys,
@@ -232,7 +234,9 @@ export interface ComposedJoinResult {
   readonly historyTimes?: HistoryTimes;
   /**
    * `checkpoint_earlier_form` when a member the join is derived from rests on a
-   * checkpoint in the draft -01 form.
+   * checkpoint in the draft -01 form; `checkpoint_later_form` when the join is
+   * not derivable because a member's key would come from a checkpoint of a form
+   * this version does not know.
    */
   readonly findings?: readonly string[];
 }
@@ -1677,6 +1681,37 @@ async function restsOnEarlierForm(
 }
 
 /**
+ * Whether a member has no key because the checkpoint it would be read from is
+ * of a later form. A root record that states a `signature` or a `key_id` never
+ * takes its key from the checkpoint.
+ */
+async function waitsOnLaterForm(
+  sources: ComposedJoinResult["keySources"],
+  byId: ReadonlyMap<string, Member>,
+  options: ComposedOptions,
+): Promise<boolean> {
+  for (const { member, source } of sources ?? []) {
+    const m = byId.get(member);
+    if (source !== "none" || m?.body === undefined || m.history === true)
+      continue;
+    const record = rootRecord(m);
+    const keyless =
+      record === undefined
+        ? isEmptyHistory(m.body)
+        : !Object.hasOwn(record, "signature") &&
+          !Object.hasOwn(record, "key_id");
+    const stated = m.body.checkpoint;
+    if (
+      keyless &&
+      object(stated) &&
+      (await isLaterForm(decodeCose(stated.cose), options.checkpointKeys))
+    )
+      return true;
+  }
+  return false;
+}
+
+/**
  * Check a carried History member (-03 "History Members", checks 1 to 5). The
  * body's shape was checked when the block was parsed.
  */
@@ -1925,6 +1960,10 @@ export async function verifyComposed(
       ...(derived !== undefined &&
       (await restsOnEarlierForm(j.members, sources, byId, members, options))
         ? { findings: [EARLIER_FORM_FINDING] }
+        : {}),
+      ...(derived === undefined &&
+      (await waitsOnLaterForm(sources, byId, options))
+        ? { findings: [LATER_FORM_FINDING] }
         : {}),
     });
     const pair = `${j.members[0]},${j.members[1]}`;

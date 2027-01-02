@@ -8,13 +8,23 @@ import type {
 import type { TrustedKey } from "@action-state-group/cll";
 import { loadCll, requireCll, requireCllForLeaf } from "./cll.js";
 import {
+  CborMap,
+  CborTag,
+  decodeFrameItem,
+  HDR_CWT_CLAIMS,
+  type CborValue,
+} from "./cose-receipt.js";
+import {
   isHex64,
   JsonNumber,
   ComputationFailedError,
   errorName,
   rethrowComputationFailure,
 } from "./json.js";
-import type { SignedCheckpointFields } from "./witness.js";
+import {
+  verifyWitnessReceipts,
+  type SignedCheckpointFields,
+} from "./witness.js";
 
 // A JsonNumber (a decoded number kept with its spelling) is a value, not a
 // Bundle object.
@@ -130,6 +140,73 @@ export function labelledEarlierForm<
     ? claim
     : { ...claim, findings: [...claim.findings, EARLIER_FORM_FINDING] };
 }
+
+/**
+ * The finding for a checkpoint that states a later form's content type under a
+ * signature that holds. It was not read, so what rests on it is withheld:
+ * never verified, and never failed for its form.
+ */
+export const LATER_FORM_FINDING = "checkpoint_later_form";
+
+/**
+ * Whether `cose` is of a later form: cll's outcome `later-form`. A cll release
+ * without it calls the same checkpoint malformed.
+ */
+export async function isLaterForm(
+  cose: Uint8Array | undefined,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<boolean> {
+  return (
+    cose !== undefined &&
+    (await checkpointRefusal(cose, trustedKeys)) === "later-form"
+  );
+}
+
+/**
+ * The log and key in the protected header of a checkpoint of a later form,
+ * which its signature covers; undefined for any other statement. cll has
+ * checked that a key given for that log verifies it.
+ */
+export async function laterFormIdentity(
+  cose: Uint8Array | undefined,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<Pick<SignedCheckpointFields, "log_id" | "key_id"> | undefined> {
+  if (cose === undefined || !(await isLaterForm(cose, trustedKeys)))
+    return undefined;
+  const statement = decodeFrameItem(cose);
+  const octets =
+    statement instanceof CborTag && Array.isArray(statement.value)
+      ? (statement.value as readonly CborValue[])[0]
+      : undefined;
+  const header =
+    octets instanceof Uint8Array ? decodeFrameItem(octets) : undefined;
+  if (!(header instanceof CborMap)) return undefined;
+  const kid = header.get(4n),
+    claims = header.get(HDR_CWT_CLAIMS);
+  if (!(kid instanceof Uint8Array) || !(claims instanceof CborMap))
+    return undefined;
+  const issuer = claims.get(1n),
+    subject = claims.get(2n);
+  if (typeof issuer !== "string" || typeof subject !== "string")
+    return undefined;
+  return {
+    // cll names another log of the same issuer by both.
+    log_id: subject === issuer ? issuer : `${issuer}\u001f${subject}`,
+    key_id: Array.from(kid, (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    ),
+  };
+}
+
+/**
+ * Whether a refusal says nothing about the statement's claims: no key covers
+ * it, or this version does not know its form.
+ */
+export const notRead = (
+  refusal: Awaited<ReturnType<CheckpointOutcome>> | undefined,
+): refusal is "no-covering-key" | "later-form" =>
+  refusal === "no-covering-key" || refusal === "later-form";
+
 type CheckpointOutcome = (
   cose: Uint8Array,
   trustedKeys?: readonly TrustedKey[],
@@ -140,6 +217,7 @@ type CheckpointOutcome = (
   | "malformed"
   | "claims-not-deterministic"
   | "earlier-form"
+  | "later-form"
 >;
 async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
   const module = (await loadCll()) as
@@ -424,4 +502,29 @@ export function consistencyProof(
     witness: (raw.witness as string[][]).map((path) => path.map(hex)),
     newPeaks: raw.new_peaks.map(hex),
   };
+}
+
+/**
+ * The entries of a checkpoint's `witnesses` that are no receipt at all, which
+ * needs nothing from the checkpoint. With no directory no receipt is checked
+ * against the empty fields given here.
+ */
+export async function malformedReceipts(
+  receipts: unknown,
+): Promise<readonly string[]> {
+  const nothing: SignedCheckpointFields = {
+    log_id: "",
+    mmr_size: 0,
+    root: "",
+    key_id: "",
+    timestamp: "",
+    prev_size: 0,
+    prev_root: "",
+  };
+  const { findings } = await verifyWitnessReceipts(
+    receipts,
+    nothing,
+    new Uint8Array(),
+  );
+  return findings.filter((f) => f.startsWith("witness_receipt_malformed:"));
 }

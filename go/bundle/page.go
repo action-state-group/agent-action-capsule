@@ -82,6 +82,10 @@ func Verified(result VerificationResult) bool {
 // show. Drawable accepts nothing: a caller deciding whether to rely on a
 // Bundle uses Verified. It is the TypeScript bundleDrawable.
 func Drawable(result VerificationResult) bool {
+	// A checkpoint of a later form was not checked either.
+	for _, claim := range []*ClaimResult{&result.IntervalCoverage, &result.PerRecordMembership} {
+		*claim = withoutLaterForm(*claim)
+	}
 	empty := result.History != nil
 	// An unchecked value is never returned; the records are still shown.
 	result.Disclosures = slices.DeleteFunc(slices.Clone(result.Disclosures),
@@ -115,7 +119,15 @@ func Drawable(result VerificationResult) bool {
 // uncheckedCheckpoint reports whether claim is withheld for its checkpoint
 // alone.
 func uncheckedCheckpoint(claim ClaimResult) bool {
-	return withheldOnlyFor(claim, "checkpoint_unverified")
+	return withheldOnlyFor(withoutLaterForm(claim), "checkpoint_unverified")
+}
+
+// withoutLaterForm is claim without the label that says why its checkpoint was
+// not checked; such a claim also carries checkpoint_unverified.
+func withoutLaterForm(claim ClaimResult) ClaimResult {
+	claim.Findings = slices.DeleteFunc(slices.Clone(claim.Findings),
+		func(finding string) bool { return finding == findingLaterForm })
+	return claim
 }
 
 func withheldOnlyFor(claim ClaimResult, finding string) bool {

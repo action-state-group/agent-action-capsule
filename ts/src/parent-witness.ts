@@ -22,6 +22,11 @@ import {
   decodeCose,
   EARLIER_FORM_FINDING,
   isEarlierForm,
+  isLaterForm,
+  LATER_FORM_FINDING,
+  laterFormIdentity,
+  malformedReceipts,
+  notRead,
   hex,
   leafFormatOf,
   object,
@@ -123,7 +128,7 @@ async function treeRoot(
  * Verify `stated.checkpoint.cose`: "malformed" when it is not unpadded
  * canonical base64url or does not decode as a checkpoint, "invalid" when it
  * does not verify, else the octets and the signed fields, which are undefined
- * when no key covers it.
+ * when no key covers it or it is of a later form.
  */
 async function signedCheckpoint(
   stated: unknown,
@@ -139,7 +144,7 @@ async function signedCheckpoint(
   const signed = await signedCheckpointFields(cose, undefined, checkpointKeys);
   if (signed !== undefined) return { signed, cose };
   const refusal = await checkpointRefusal(cose, checkpointKeys);
-  if (refusal === "no-covering-key") return { signed: undefined, cose };
+  if (notRead(refusal)) return { signed: undefined, cose };
   // Refused as malformed before cll named a claims order, and still: a
   // witnessed checkpoint out of key order is not read as unchecked.
   return refusal === "malformed" || refusal === "claims-not-deterministic"
@@ -158,7 +163,8 @@ const unverified = (): ParentWitnessResult => ({
 /**
  * Check a `parent-log-witness/v1` block against the Bundle's SIGNED
  * checkpoint (`signed`, its fields as `checkpoint.cose` states them, and
- * `cose`, its octets; undefined when it did not verify), and the Receipts
+ * `cose`, its octets; undefined when it did not verify, `signed` alone
+ * undefined when it is of a later form), and the Receipts
  * over the parent checkpoint under `directory` (undefined trusts no
  * witness). The links are checked in the draft's order and the first that
  * fails is the result. Never throws on its input; throws CllUnavailableError
@@ -190,16 +196,24 @@ export async function verifyParentLogWitness(
     object(part) && object(part.checkpoint)
       ? decodeCose(part.checkpoint.cose)
       : undefined;
-  const parts = object(block)
-    ? [cose, stated(block.parent), stated(block.earlier)]
-    : [cose];
-  for (const part of parts)
-    if (await isEarlierForm(part, keys))
-      return {
-        ...result,
-        findings: [...result.findings, EARLIER_FORM_FINDING],
-      };
-  return result;
+  const nested = object(block)
+    ? [stated(block.parent), stated(block.earlier)]
+    : [];
+  const findings = [...result.findings];
+  for (const part of [cose, ...nested])
+    if (await isEarlierForm(part, keys)) {
+      findings.push(EARLIER_FORM_FINDING);
+      break;
+    }
+  // One of a later form was not read, so the result above is withheld.
+  for (const part of signed === undefined ? [cose, ...nested] : nested)
+    if (await isLaterForm(part, keys)) {
+      findings.push(LATER_FORM_FINDING);
+      break;
+    }
+  return findings.length === result.findings.length
+    ? result
+    : { ...result, findings };
 }
 
 /** `verifyParentLogWitness` before the draft -01 label. */
@@ -212,14 +226,23 @@ async function unlabelledParentLogWitness(
 ): Promise<ParentWitnessResult> {
   const keys = snapshotCheckpointKeys(checkpointKeys);
   await requireCheckpointKeySupport(keys);
-  if (signed === undefined || cose === undefined) return unverified();
+  // Of a Bundle's checkpoint in a later form only the octets and the signed
+  // header's log and key are known: the checks that need no other field of it
+  // run, and none of them makes it pass.
+  if (
+    cose === undefined ||
+    (signed === undefined && !(await isLaterForm(cose, keys)))
+  )
+    return unverified();
   if (!object(block)) return failed("parent_witness_malformed");
   const { leafCount, verifyConsistency } = await requireCll(
     "verifying a parent log witness",
   );
 
-  // An earlier or parent checkpoint that no key covers leaves the block not
-  // shown, after every check that does not need its signed fields.
+  // An earlier or parent checkpoint that no key covers, or of a later form,
+  // leaves the block not shown, after every check that does not need its signed fields.
+  const own = signed ?? (await laterFormIdentity(cose, keys));
+  let named = own;
   let covered: SignedCheckpointFields | undefined = signed,
     coveredCose = cose;
   if (Object.hasOwn(block, "earlier")) {
@@ -234,15 +257,24 @@ async function unlabelledParentLogWitness(
       (earlier as Record<string, unknown>).consistency_proof,
     );
     const known = prior.signed;
+    named = known ?? (await laterFormIdentity(prior.cose, keys));
+    if (
+      named !== undefined &&
+      own !== undefined &&
+      (named.key_id !== own.key_id || named.log_id !== own.log_id)
+    )
+      return failed("parent_witness_earlier_checkpoint_not_this_log");
     if (known === undefined) {
-      if (proof === undefined || proof.newSize !== BigInt(signed.mmr_size))
+      if (
+        proof === undefined ||
+        (signed !== undefined && proof.newSize !== BigInt(signed.mmr_size))
+      )
+        return failed("parent_witness_earlier_checkpoint_not_a_prefix");
+    } else if (signed === undefined) {
+      if (proof === undefined || proof.oldSize !== BigInt(known.mmr_size))
         return failed("parent_witness_earlier_checkpoint_not_a_prefix");
     } else {
-      if (
-        known.key_id !== signed.key_id ||
-        known.log_id !== signed.log_id ||
-        known.mmr_size >= signed.mmr_size
-      )
+      if (known.mmr_size >= signed.mmr_size)
         return failed("parent_witness_earlier_checkpoint_not_this_log");
       if (
         proof === undefined ||
@@ -263,8 +295,8 @@ async function unlabelledParentLogWitness(
   if (
     typeof logId !== "string" ||
     !uint(size) ||
-    (covered !== undefined &&
-      (logId !== covered.log_id || size !== covered.mmr_size))
+    (named !== undefined && logId !== named.log_id) ||
+    (covered !== undefined && size !== covered.mmr_size)
   )
     return failed("parent_witness_leaf_does_not_name_this_checkpoint");
   const path = block.path;
@@ -300,13 +332,19 @@ async function unlabelledParentLogWitness(
   if (parentCheckpoint === "invalid")
     return failed("parent_witness_parent_checkpoint_signature_invalid");
   const parentSigned = parentCheckpoint.signed;
-  if (parentSigned !== undefined && parentSigned.key_id !== signed.key_id)
+  const parentNamed =
+    parentSigned ?? (await laterFormIdentity(parentCheckpoint.cose, keys));
+  if (
+    parentNamed !== undefined &&
+    own !== undefined &&
+    parentNamed.key_id !== own.key_id
+  )
     return failed("parent_witness_parent_signer_differs");
   // signedCheckpoint read a checkpoint, so `parent` is an object.
   const stated = parent as Record<string, unknown>;
   if (
     typeof stated.log_id !== "string" ||
-    (parentSigned !== undefined && stated.log_id !== parentSigned.log_id)
+    (parentNamed !== undefined && stated.log_id !== parentNamed.log_id)
   )
     return failed("parent_witness_parent_log_id_mismatch");
   const entryIndex = stated.entry_index;
@@ -330,7 +368,14 @@ async function unlabelledParentLogWitness(
         ))))
   )
     return failed("parent_witness_entry_not_included");
-  if (parentSigned === undefined) return unverified();
+  if (parentSigned === undefined) {
+    const malformed = (await isLaterForm(parentCheckpoint.cose, keys))
+      ? await malformedReceipts(stated.witnesses)
+      : [];
+    return malformed.length > 0
+      ? { status: "fail", findings: malformed, extent: null, receipts: [] }
+      : unverified();
+  }
 
   // The receipts are over the parent checkpoint, so a bad one fails even when
   // the checkpoint the leaf names was not checked.
@@ -340,7 +385,7 @@ async function unlabelledParentLogWitness(
     parentCheckpoint.cose,
     directory,
   );
-  if (covered === undefined)
+  if (signed === undefined || covered === undefined)
     return status === "fail"
       ? { status, findings, extent: null, receipts }
       : unverified();

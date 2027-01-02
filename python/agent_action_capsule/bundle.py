@@ -183,7 +183,9 @@ class BundleVerificationResult:
     not fail are ``withheld`` (``checkpoint_unverified``) unless the checkpoint
     was authenticated: an unsigned one is not, and neither is a
     ``checkpoint.cose`` that no key here covers, which was not checked, so the
-    strict ``checkpoint`` claim is ``withheld`` too, not failed.
+    strict ``checkpoint`` claim is ``withheld`` too, not failed. One that states
+    a later form this version does not know, under a signature that holds, is
+    read the same way; what rests on it also carries ``checkpoint_later_form``.
     """
 
     bundle_digest: str | None
@@ -534,6 +536,7 @@ def _verify_bundle(
     if strict:
         _apply_strict(result, bundle, require_signature, witness_directory, candidate_keys, checkpoint_keys)
     _label_earlier_form(result, bundle, checkpoint_keys)
+    _label_later_form(result, bundle, checkpoint_keys)
     return result
 
 
@@ -550,6 +553,27 @@ def _label_earlier_form(
         # Witness receipts rest on the checkpoint only when some verified.
         if claim is not None and claim.status != "fail" and claim.findings != ("no_records",) and (name != "witnesses" or claim.status == "pass"):
             setattr(result, name, _marked_earlier_form(claim))
+
+
+def _label_later_form(
+    result: BundleVerificationResult, bundle: Mapping[str, Any], checkpoint_keys: Sequence[Any] | None
+) -> None:
+    """Withhold, and label ``checkpoint_later_form``, the claims that rest on
+    the Bundle's checkpoint when it is of a form this version does not know.
+    A failed claim, and one that had no record to run on, is left as it is."""
+    if not _is_later_form(bundle.get("checkpoint"), checkpoint_keys):
+        return
+    for name in ("interval_coverage", "per_record_membership", "witnesses"):
+        claim = getattr(result, name, None)
+        # Receipts that are carried rest on the checkpoint; with none there is
+        # nothing to label.
+        if claim is None or claim.findings == ("no_records",) or (
+            name == "witnesses" and "checkpoint_unverified" not in claim.findings
+        ):
+            continue
+        claim = _unanchored(claim)
+        if claim.status != "fail":
+            setattr(result, name, ClaimResult(claim.status, (*claim.findings, _LATER_FORM_FINDING)))
 
 
 def _apply_strict(
@@ -670,12 +694,22 @@ def _apply_strict(
     status, findings, receipts = verify_witness_receipts(
         stated.get("witnesses"), signed if authenticated else None, cose if authenticated else None, directory
     )
+    later = not authenticated and _is_later_form(stated, checkpoint_keys)
+    if later:
+        from .parent_witness import _malformed_receipts
+
+        malformed = _malformed_receipts(stated.get("witnesses"))
+        if malformed:
+            status, findings = "fail", malformed
+        # The parent block's checks that need no claim of it still run.
+        cose = _b64url_decode(stated["cose"])
     result.witnesses = ClaimResult(status, findings)
     result.witness_receipts = receipts
     extensions = bundle.get("extensions")
     if isinstance(extensions, Mapping) and PARENT_LOG_WITNESS_KIND in extensions:
         result.parent_witness = verify_parent_log_witness(
-            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated else None, directory,
+            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated or later else None,
+            directory,
             checkpoint_keys=checkpoint_keys,
         )
         result.extensions = [
@@ -735,6 +769,18 @@ def _is_earlier_form(checkpoint: Any, checkpoint_keys: Sequence[Any] | None) -> 
         return False
 
 
+def _is_later_form(checkpoint: Any, checkpoint_keys: Sequence[Any] | None) -> bool:
+    """Whether a stated ``checkpoint`` object's ``cose`` states a later form
+    under a signature that holds: CLL's outcome ``later-form``."""
+    encoded = checkpoint.get("cose") if isinstance(checkpoint, Mapping) else None
+    if not isinstance(encoded, str) or not _B64URL.fullmatch(encoded):
+        return False
+    try:
+        return _refusal(_b64url_decode(encoded), checkpoint_keys) == _LATER_FORM
+    except (ImportError, ValueError, TypeError, binascii.Error):
+        return False
+
+
 def _marked_earlier_form(claim: ClaimResult) -> ClaimResult:
     """``claim`` with the label a claim resting on a draft -01 checkpoint
     carries. Its status is unchanged: the signature was verified."""
@@ -765,11 +811,21 @@ def _checkpoint_keys(checkpoint_keys: Sequence[Any] | None) -> tuple[Any, ...] |
 _EARLIER_FORM = "earlier-form"
 _EARLIER_FORM_FINDING = "checkpoint_earlier_form"
 
+# CLL's outcome for a checkpoint that states a later form's content type under
+# a signature that holds. It was not read, so what rests on it is withheld with
+# this finding: never verified, and never failed for its form. A CLL release
+# without the outcome calls the same checkpoint malformed.
+_LATER_FORM = "later-form"
+_LATER_FORM_FINDING = "checkpoint_later_form"
+
+# Outcomes that say nothing about the statement's claims: it was not checked.
+_NOT_READ = ("no-covering-key", "unavailable", _LATER_FORM)
+
 
 def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
     """Why CLL's verifier did not accept a statement, asked only after it did
     not: CLL's ``checkpoint_outcome`` (``no-covering-key``,
-    ``signature-invalid``, ``malformed``, ``claims-not-deterministic``, ``earlier-form``, or
+    ``signature-invalid``, ``malformed``, ``claims-not-deterministic``, ``earlier-form``, ``later-form``, or
     ``verified`` where its verifiers differ), ``unavailable`` when a covering key exists and this runtime
     cannot verify its algorithm, or ``None`` when the installed CLL cannot
     say."""
@@ -783,6 +839,20 @@ def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
         return checkpoint_outcome(cose, trusted_keys=checkpoint_keys)
     except UnsupportedAlgorithm:
         return "unavailable"
+
+
+def _later_form_identity(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> dict[str, str] | None:
+    """The ``log_id`` and ``key_id`` in the protected header of a checkpoint of
+    a later form, which its signature covers; ``None`` for any other statement.
+    CLL has checked that a key given for that log verifies it."""
+    if _refusal(cose, checkpoint_keys) != _LATER_FORM:
+        return None
+    import cbor2
+
+    header = cbor2.loads(cbor2.loads(cose).value[0])
+    issuer, subject = header[15][1], header[15][2]
+    # CLL names another log of the same issuer by both.
+    return {"log_id": issuer if subject == issuer else f"{issuer}\x1f{subject}", "key_id": header[4].hex()}
 
 
 def _order_only_claims(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> Any:
@@ -841,8 +911,8 @@ def _strict_checkpoint(
     missing = tuple(f"checkpoint_field_missing:{name}" for name in ("log_id", "mmr_size", "root") if name not in stated)
     if not verified.ok or verified.decoded is None:
         refusal = _refusal(cose, checkpoint_keys)
-        if refusal in ("no-covering-key", "unavailable"):
-            # A missing member is wrong whether or not the signature is checked,
+        if refusal in _NOT_READ:
+            # A missing member is wrong whether or not the statement could be read,
             # and so are two stated log_ids that are not the same string. A
             # Bundle with no certificate (an empty History) states only one.
             ours, theirs = stated.get("log_id"), certificate.get("log_id") if isinstance(certificate, Mapping) else None
@@ -854,10 +924,21 @@ def _strict_checkpoint(
                 and bool(certificate)
                 and not (isinstance(ours, str) and isinstance(theirs, str) and ours == theirs)
             )
-            wrong = (("checkpoint_field_mismatch:log_id",) if differs else ()) + missing
+            # The signed header of a later form names its log and key.
+            known = _later_form_identity(cose, checkpoint_keys) or {}
+            named = tuple(
+                f"checkpoint_field_mismatch:{name}"
+                for name, value in known.items()
+                if (name in stated and not _same_json(stated[name], value))
+                or (name == "log_id" and "log_id" in certificate and not _same_json(certificate["log_id"], value))
+            )
+            log_differs = ("checkpoint_field_mismatch:log_id",)
+            wrong = (log_differs if differs and not set(log_differs) & set(named) else ()) + named + missing
             if wrong:
                 return ClaimResult("fail", wrong), {}, None
-            finding = "checkpoint_unverified" if refusal == "no-covering-key" else "checkpoint_verifier_unavailable"
+            finding = {"no-covering-key": "checkpoint_unverified", _LATER_FORM: _LATER_FORM_FINDING}.get(
+                refusal, "checkpoint_verifier_unavailable"
+            )
             return ClaimResult("withheld", (finding,)), {}, None
         if refusal == "malformed":
             return ClaimResult("fail", ("checkpoint_signature_malformed",)), {}, None
@@ -1308,8 +1389,8 @@ def _authenticate_checkpoint(
     checkpoint: Mapping[str, Any], log_id: str, root: bytes, size: int, checkpoint_keys: Sequence[Any] | None
 ) -> str:
     """Verify an optional portable CLL COSE checkpoint; never trust its presence.
-    ``unchecked`` when there is none, no key here covers it or this runtime
-    cannot check it; else ``verified`` or ``invalid``."""
+    ``unchecked`` when there is none, no key here covers it, it is of a later
+    form or this runtime cannot check it; else ``verified`` or ``invalid``."""
     if "cose" not in checkpoint:
         return "unchecked"
     encoded = checkpoint["cose"]
@@ -1318,8 +1399,10 @@ def _authenticate_checkpoint(
     try:
         cose = _b64url_decode(encoded)
         result = _verify_checkpoint_cose(cose, checkpoint_keys)
-        if not result.ok and _refusal(cose, checkpoint_keys) in ("no-covering-key", "unavailable"):
-            return "unchecked"
+        if not result.ok and _refusal(cose, checkpoint_keys) in _NOT_READ:
+            # The signed header of a later form still names its log.
+            known = _later_form_identity(cose, checkpoint_keys)
+            return "invalid" if known is not None and known["log_id"] != log_id else "unchecked"
         decoded = result.decoded
         return (
             "verified"

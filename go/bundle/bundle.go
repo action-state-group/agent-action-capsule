@@ -259,6 +259,10 @@ func VerifyBundleWithOptions(value interface{}, opts Options) VerificationResult
 		labelEarlierForm(&result.IntervalCoverage)
 		labelEarlierForm(&result.PerRecordMembership)
 	}
+	if statedLaterForm(bundle["checkpoint"], opts.CheckpointKeys) {
+		labelLaterForm(&result.IntervalCoverage)
+		labelLaterForm(&result.PerRecordMembership)
+	}
 	return result
 }
 
@@ -551,8 +555,12 @@ func authenticateCheckpoint(signature member, logID string, root []byte, size ui
 	}
 	record, err := checkpoint.ParseRecord(cose)
 	if err != nil || verifyRecord(record, trusted) != nil {
-		// A checkpoint no key covers was not checked.
-		if checkpoint.StatementOutcome(cose, trusted) == checkpoint.OutcomeNoCoveringKey {
+		// A checkpoint no key covers, or of a later form, was not checked; the
+		// signed header of the second still names its log.
+		if known := laterFormIdentity(cose, trusted); known != nil && known.logID != logID {
+			return "invalid"
+		}
+		if notRead(checkpoint.StatementOutcome(cose, trusted)) {
 			return "unchecked"
 		}
 		return "invalid"
