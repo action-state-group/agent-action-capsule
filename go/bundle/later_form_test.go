@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -110,7 +111,11 @@ func needsLaterForm(t *testing.T) {
 	t.Helper()
 	probe := outcomeBundle(t, "eddsa-covering-key")
 	laterFormEdit{contentType: laterFormV2}.resign(t, object(t, probe["checkpoint"]))
-	if !statedLaterForm(probe["checkpoint"], laterFormKeys(t, "log:strict-vectors")) {
+	// The library is asked itself: a fault in this package must not skip its tests.
+	// SAFETY: resign states cose as a string.
+	statement, err := strictB64URL.DecodeString(object(t, probe["checkpoint"])["cose"].(string))
+	require.NoError(t, err)
+	if checkpoint.StatementOutcome(statement, laterFormKeys(t, "log:strict-vectors")) != "later-form" {
 		t.Skip("this checkpointed-local-log does not name later forms")
 	}
 }
@@ -149,10 +154,66 @@ func TestLaterFormIsWithheldWithItsOwnFinding(t *testing.T) {
 			page := VerifyBundleForPageWithOptions(bundle, opts)
 			assert.False(t, Verified(page))
 			assert.True(t, Drawable(page))
+		})
+	}
+}
 
-			object(t, bundle["checkpoint"])["witnesses"] = []interface{}{map[string]interface{}{"ts_url": "https://witness.example"}}
-			carried := VerifyStrict(bundle, StrictOptions{Options: opts}).Witnesses
-			assert.Equal(t, laterFormWithheld, claimShape(carried.Status, carried.Findings))
+func parentBlock(t *testing.T, bundle map[string]interface{}) map[string]interface{} { //nolint:antislop // a test edits the decoded Bundle
+	t.Helper()
+	return object(t, object(t, bundle["extensions"])[ParentLogWitnessKind])
+}
+
+func TestLaterFormReceiptsAreWithheldUnlessOneIsNoReceiptAtAll(t *testing.T) {
+	opts := StrictOptions{Options: Options{CheckpointKeys: laterFormKeys(t, "log:strict-vectors")}}
+	bundle := laterFormBundle(t, "eddsa-covering-key", laterFormEdit{contentType: laterFormV2})
+	receipt := map[string]interface{}{
+		"ts_url": "https://witness.example", "entry_hash": "00", "receipt_b64": "AA==",
+		"leaf_index": json.Number("0"), "tree_size": json.Number("1"),
+	}
+	for _, c := range []struct {
+		receipts []interface{}
+		verdict  string
+		want     map[string]interface{}
+	}{
+		{[]interface{}{receipt}, VerdictIncomplete, laterFormWithheld},
+		{
+			[]interface{}{receipt, map[string]interface{}{"ts_url": "https://witness.example"}}, VerdictInvalid,
+			claimShape("fail", []string{"witness_receipt_malformed:1"}),
+		},
+	} {
+		object(t, bundle["checkpoint"])["witnesses"] = c.receipts
+		strict := VerifyStrict(bundle, opts)
+		assert.Equal(t, c.verdict, strict.Verdict)
+		assert.Equal(t, c.want, claimShape(strict.Witnesses.Status, strict.Witnesses.Findings))
+	}
+}
+
+func TestLaterFormParentBlockCanStillFail(t *testing.T) {
+	needsLaterForm(t)
+	opts := StrictOptions{Options: Options{CheckpointKeys: laterFormKeys(t, "log:strict-vectors", "log:parent")}}
+	for finding, edit := range map[string]func(block map[string]interface{}){ //nolint:antislop // a test edits the decoded Bundle
+		"parent_witness_path_malformed": func(b map[string]interface{}) { b["path"] = "no list" }, //nolint:antislop // as above
+		"parent_witness_leaf_malformed": func(b map[string]interface{}) { b["salt"] = "" },        //nolint:antislop // as above
+		"parent_witness_parent_checkpoint_malformed": func(b map[string]interface{}) { //nolint:antislop // as above
+			object(t, b["parent"])["checkpoint"] = map[string]interface{}{"cose": "AA"}
+		},
+		"parent_witness_parent_checkpoint_signature_invalid": func(b map[string]interface{}) { //nolint:antislop // as above
+			laterFormEdit{contentType: laterFormV2, alter: true}.resign(t, object(t, object(t, b["parent"])["checkpoint"]))
+		},
+		"parent_witness_entry_not_included": func(b map[string]interface{}) { object(t, b["parent"])["entry_index"] = true }, //nolint:antislop // as above
+		"parent_witness_malformed":          nil,
+	} {
+		t.Run(finding, func(t *testing.T) {
+			bundle := laterFormBundle(t, "parent-witness-covered", laterFormEdit{contentType: laterFormV2})
+			if edit == nil {
+				object(t, bundle["extensions"])[ParentLogWitnessKind] = []interface{}{}
+			} else {
+				edit(parentBlock(t, bundle))
+			}
+			strict := VerifyStrict(bundle, opts)
+			assert.Equal(t, VerdictInvalid, strict.Verdict)
+			require.NotNil(t, strict.ParentWitness)
+			assert.Equal(t, claimShape("fail", []string{finding}), claimShape(strict.ParentWitness.Status, strict.ParentWitness.Findings))
 		})
 	}
 }
@@ -296,11 +357,12 @@ func TestLaterFormLabelsTheParentLogWitness(t *testing.T) {
 		keys     []checkpoint.TrustedSigner
 		want     map[string]interface{}
 	}{
-		{"checkpoint", "parent-witness-covered", slices.Concat(own, parent, resigned), laterFormWithheld},
 		{"parent", "parent-witness-covered", slices.Concat(own, parent, resigned), laterFormWithheld},
-		// The leaf commits to the earlier checkpoint's octets, so a statement
+		// The leaf commits to these two checkpoints' octets, so a statement
 		// signed again is not the one the parent log holds: that still fails.
 		// Without the parent log's key that entry is not checked.
+		{"checkpoint", "parent-witness-covered", slices.Concat(own, parent, resigned), claimShape("fail", []string{"parent_witness_entry_not_included"})},
+		{"checkpoint", "parent-witness-covered", slices.Concat(own, resigned[:1]), laterFormWithheld},
 		{"earlier", "parent-witness-earlier-uncovered", slices.Concat(own, parent, resigned), claimShape("fail", []string{"parent_witness_entry_not_included"})},
 		{"earlier", "parent-witness-earlier-uncovered", slices.Concat(own, resigned[:1]), laterFormWithheld},
 	} {
@@ -308,7 +370,7 @@ func TestLaterFormLabelsTheParentLogWitness(t *testing.T) {
 			bundle := outcomeBundle(t, c.id)
 			part := bundle
 			if c.part != "checkpoint" {
-				part = object(t, object(t, object(t, bundle["extensions"])[ParentLogWitnessKind])[c.part])
+				part = object(t, parentBlock(t, bundle)[c.part])
 			}
 			laterFormEdit{contentType: laterFormV2}.resign(t, object(t, part["checkpoint"]))
 			strict := VerifyStrict(bundle, StrictOptions{Options: Options{CheckpointKeys: c.keys}})

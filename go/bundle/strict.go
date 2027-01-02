@@ -332,6 +332,9 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		cose = nil
 	}
 	status, findings, receipts := witness.VerifyReceipts(stated["witnesses"], anchor, cose, directory)
+	if malformed := malformedReceipts(stated["witnesses"]); ownLaterForm && len(malformed) != 0 {
+		status, findings = witness.StatusFail, malformed
+	}
 	result.Witnesses = &ClaimResult{Status: status, Findings: findings}
 	// Witness receipts rest on the checkpoint only when some verified.
 	if ownEarlierForm && status == witness.StatusPass {
@@ -342,13 +345,14 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if ownLaterForm && slices.Contains(result.Witnesses.Findings, "checkpoint_unverified") {
 		labelLaterForm(result.Witnesses)
 	}
+	if ownLaterForm {
+		// The block's checks that need no claim of this statement still run.
+		cose = laterFormOctets(bundle["checkpoint"], opts.Options.CheckpointKeys)
+	}
 	result.WitnessReceipts = receipts
 	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
 			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
-			if ownLaterForm && parentWitness.Status != witness.StatusFail && !slices.Contains(parentWitness.Findings, findingLaterForm) {
-				parentWitness.Findings = append(slices.Clone(parentWitness.Findings), findingLaterForm)
-			}
 			result.ParentWitness = &parentWitness
 			result.Extensions = slices.Clone(result.Extensions)
 			for i := range result.Extensions {
@@ -663,16 +667,40 @@ func notRead(outcome checkpoint.Outcome) bool {
 	return outcome == checkpoint.OutcomeNoCoveringKey || outcome == outcomeLaterForm
 }
 
+// isLaterForm reports CLL's outcome later-form.
+func isLaterForm(statement []byte, trusted []checkpoint.TrustedSigner) bool {
+	return checkpoint.StatementOutcome(statement, trusted) == outcomeLaterForm
+}
+
 // statedLaterForm reports whether a stated checkpoint object's cose is of a
 // later form.
 func statedLaterForm(stated interface{}, trusted []checkpoint.TrustedSigner) bool {
+	return laterFormOctets(stated, trusted) != nil
+}
+
+// laterFormOctets returns a stated checkpoint object's COSE octets when they
+// are of a later form, else nil.
+func laterFormOctets(stated interface{}, trusted []checkpoint.TrustedSigner) []byte {
 	object, _ := stated.(map[string]interface{})
 	encoded, ok := object["cose"].(string)
 	if !ok || !b64url.MatchString(encoded) {
-		return false
+		return nil
 	}
 	statement, err := strictB64URL.DecodeString(encoded)
-	return err == nil && checkpoint.StatementOutcome(statement, trusted) == outcomeLaterForm
+	if err != nil || !isLaterForm(statement, trusted) {
+		return nil
+	}
+	return statement
+}
+
+// malformedReceipts names the entries of a checkpoint's witnesses that are no
+// receipt at all, which needs nothing from the checkpoint. With no directory
+// row no receipt is checked against the empty fields given here.
+func malformedReceipts(receipts interface{}) []string {
+	_, findings, _ := witness.VerifyReceipts(receipts, &witness.SignedCheckpoint{}, []byte{}, witness.Directory{})
+	return slices.DeleteFunc(findings, func(finding string) bool {
+		return !strings.HasPrefix(finding, "witness_receipt_malformed:")
+	})
 }
 
 // labelLaterForm withholds a claim that rests on a checkpoint of a later form

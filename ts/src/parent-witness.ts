@@ -161,7 +161,8 @@ const unverified = (): ParentWitnessResult => ({
 /**
  * Check a `parent-log-witness/v1` block against the Bundle's SIGNED
  * checkpoint (`signed`, its fields as `checkpoint.cose` states them, and
- * `cose`, its octets; undefined when it did not verify), and the Receipts
+ * `cose`, its octets; undefined when it did not verify, `signed` alone
+ * undefined when it is of a later form), and the Receipts
  * over the parent checkpoint under `directory` (undefined trusts no
  * witness). The links are checked in the draft's order and the first that
  * fails is the result. Never throws on its input; throws CllUnavailableError
@@ -193,17 +194,17 @@ export async function verifyParentLogWitness(
     object(part) && object(part.checkpoint)
       ? decodeCose(part.checkpoint.cose)
       : undefined;
-  const own = object(block)
+  const nested = object(block)
     ? [stated(block.parent), stated(block.earlier)]
     : [];
   const findings = [...result.findings];
-  for (const part of [cose, ...own])
+  for (const part of [cose, ...nested])
     if (await isEarlierForm(part, keys)) {
       findings.push(EARLIER_FORM_FINDING);
       break;
     }
   // One of a later form was not read, so the result above is withheld.
-  for (const part of own)
+  for (const part of signed === undefined ? [cose, ...nested] : nested)
     if (await isLaterForm(part, keys)) {
       findings.push(LATER_FORM_FINDING);
       break;
@@ -223,7 +224,13 @@ async function unlabelledParentLogWitness(
 ): Promise<ParentWitnessResult> {
   const keys = snapshotCheckpointKeys(checkpointKeys);
   await requireCheckpointKeySupport(keys);
-  if (signed === undefined || cose === undefined) return unverified();
+  // Of a Bundle's checkpoint in a later form only the octets are known: the
+  // checks that need no field of it run, and none of them makes it pass.
+  if (
+    cose === undefined ||
+    (signed === undefined && !(await isLaterForm(cose, keys)))
+  )
+    return unverified();
   if (!object(block)) return failed("parent_witness_malformed");
   const { leafCount, verifyConsistency } = await requireCll(
     "verifying a parent log witness",
@@ -246,7 +253,13 @@ async function unlabelledParentLogWitness(
     );
     const known = prior.signed;
     if (known === undefined) {
-      if (proof === undefined || proof.newSize !== BigInt(signed.mmr_size))
+      if (
+        proof === undefined ||
+        (signed !== undefined && proof.newSize !== BigInt(signed.mmr_size))
+      )
+        return failed("parent_witness_earlier_checkpoint_not_a_prefix");
+    } else if (signed === undefined) {
+      if (proof === undefined || proof.oldSize !== BigInt(known.mmr_size))
         return failed("parent_witness_earlier_checkpoint_not_a_prefix");
     } else {
       if (
@@ -311,7 +324,11 @@ async function unlabelledParentLogWitness(
   if (parentCheckpoint === "invalid")
     return failed("parent_witness_parent_checkpoint_signature_invalid");
   const parentSigned = parentCheckpoint.signed;
-  if (parentSigned !== undefined && parentSigned.key_id !== signed.key_id)
+  if (
+    parentSigned !== undefined &&
+    signed !== undefined &&
+    parentSigned.key_id !== signed.key_id
+  )
     return failed("parent_witness_parent_signer_differs");
   // signedCheckpoint read a checkpoint, so `parent` is an object.
   const stated = parent as Record<string, unknown>;
@@ -351,7 +368,7 @@ async function unlabelledParentLogWitness(
     parentCheckpoint.cose,
     directory,
   );
-  if (covered === undefined)
+  if (signed === undefined || covered === undefined)
     return status === "fail"
       ? { status, findings, extent: null, receipts }
       : unverified();

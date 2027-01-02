@@ -574,9 +574,6 @@ def _label_later_form(
         claim = _unanchored(claim)
         if claim.status != "fail":
             setattr(result, name, ClaimResult(claim.status, (*claim.findings, _LATER_FORM_FINDING)))
-    witness = result.parent_witness
-    if witness is not None and witness.status != "fail" and _LATER_FORM_FINDING not in witness.findings:
-        result.parent_witness = replace(witness, findings=(*witness.findings, _LATER_FORM_FINDING))
 
 
 def _apply_strict(
@@ -697,12 +694,23 @@ def _apply_strict(
     status, findings, receipts = verify_witness_receipts(
         stated.get("witnesses"), signed if authenticated else None, cose if authenticated else None, directory
     )
+    later = not authenticated and _is_later_form(stated, checkpoint_keys)
+    if later:
+        # Which entries are no receipt at all needs nothing from the checkpoint.
+        # With no directory no receipt is checked against the empty fields.
+        _, formed, _ = verify_witness_receipts(stated.get("witnesses"), {}, b"", None)
+        malformed = tuple(f for f in formed if f.startswith("witness_receipt_malformed:"))
+        if malformed:
+            status, findings = "fail", malformed
+        # The parent block's checks that need no claim of it still run.
+        cose = _b64url_decode(stated["cose"])
     result.witnesses = ClaimResult(status, findings)
     result.witness_receipts = receipts
     extensions = bundle.get("extensions")
     if isinstance(extensions, Mapping) and PARENT_LOG_WITNESS_KIND in extensions:
         result.parent_witness = verify_parent_log_witness(
-            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated else None, directory,
+            extensions[PARENT_LOG_WITNESS_KIND], signed if authenticated else None, cose if authenticated or later else None,
+            directory,
             checkpoint_keys=checkpoint_keys,
         )
         result.extensions = [

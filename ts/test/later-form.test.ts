@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { checkpointOutcome } from "@action-state-group/cll";
 import { describe, expect, it } from "vitest";
 import {
   buildVerifiedBundleContext,
@@ -9,7 +10,6 @@ import {
   verifyBundle,
   type ClaimResult,
 } from "../src/bundle.js";
-import { isLaterForm } from "../src/cll-checkpoint.js";
 import { composedDigest } from "../src/composed.js";
 import {
   CborMap,
@@ -168,6 +168,10 @@ const resigned = (id: string, edit?: Edit): Obj => {
   resign(bundle.checkpoint, edit);
   return bundle;
 };
+const parentBlock = (bundle: Obj) =>
+  (bundle.extensions as Record<string, Record<string, Obj>>)[
+    "parent-log-witness/v1"
+  ]!;
 const strictOf = async (bundle: Obj, keys = checkpointKeys) => {
   const result = await verifyBundle(bundle, {
     strict: true,
@@ -180,16 +184,18 @@ const strictOf = async (bundle: Obj, keys = checkpointKeys) => {
   };
 };
 
-// A released cll without the outcome calls a later form malformed.
-const named = await isLaterForm(
-  Uint8Array.from(
-    Buffer.from(
-      (resigned("eddsa-covering-key").checkpoint as { cose: string }).cose,
-      "base64url",
+// A released cll without the outcome calls a later form malformed. cll is asked
+// itself: a fault in src/ must not skip these tests.
+const named =
+  ((await checkpointOutcome(
+    Uint8Array.from(
+      Buffer.from(
+        (resigned("eddsa-covering-key").checkpoint as { cose: string }).cose,
+        "base64url",
+      ),
     ),
-  ),
-  checkpointKeys,
-);
+    checkpointKeys,
+  )) as string) === "later-form";
 
 describe.skipIf(!named)("a checkpoint of a later form", () => {
   it.each([
@@ -211,10 +217,66 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
     expect(claim(strict.witnesses!)).toEqual(
       withheld("witness_receipt_absent"),
     );
+  });
+
+  it("withholds receipts unless one is no receipt at all", async () => {
+    const bundle = resigned("eddsa-covering-key");
+    const receipt = {
+      ts_url: "https://witness.example",
+      entry_hash: "00",
+      receipt_b64: "AA==",
+      leaf_index: 0,
+      tree_size: 1,
+    };
+    (bundle.checkpoint as Obj).witnesses = [receipt];
+    const good = await strictOf(bundle);
+    expect(good.verdict).toBe("INCOMPLETE");
+    expect(claim(good.witnesses!)).toEqual(WITHHELD);
     (bundle.checkpoint as Obj).witnesses = [
+      receipt,
       { ts_url: "https://witness.example" },
     ];
-    expect(claim((await strictOf(bundle)).witnesses!)).toEqual(WITHHELD);
+    const bad = await strictOf(bundle);
+    expect(bad.verdict).toBe("INVALID");
+    expect(claim(bad.witnesses!)).toEqual({
+      status: "fail",
+      findings: ["witness_receipt_malformed:1"],
+    });
+  });
+
+  it.each<[string, ((block: Record<string, Obj>) => void) | undefined]>([
+    ["parent_witness_malformed", undefined],
+    [
+      "parent_witness_path_malformed",
+      (b) => Object.assign(b, { path: "no list" }),
+    ],
+    ["parent_witness_leaf_malformed", (b) => Object.assign(b, { salt: "" })],
+    [
+      "parent_witness_parent_checkpoint_malformed",
+      (b) => Object.assign(b.parent!, { checkpoint: { cose: "AA" } }),
+    ],
+    [
+      "parent_witness_parent_checkpoint_signature_invalid",
+      (b) => resign(b.parent!.checkpoint, { alter: true }),
+    ],
+    [
+      "parent_witness_entry_not_included",
+      (b) => Object.assign(b.parent!, { entry_index: true }),
+    ],
+  ])("still fails the parent block: %s", async (finding, edit) => {
+    const bundle = resigned("parent-witness-covered");
+    if (edit === undefined)
+      (bundle.extensions as Obj)["parent-log-witness/v1"] = [];
+    else edit(parentBlock(bundle));
+    const strict = await strictOf(
+      bundle,
+      keysFor("log:strict-vectors", "log:parent"),
+    );
+    expect(strict.verdict).toBe("INVALID");
+    expect(claim(strict.parentWitness!)).toEqual({
+      status: "fail",
+      findings: [finding],
+    });
   });
 
   it.each(["eddsa-covering-key", "selected-ml-dsa-no-key"])(
@@ -332,11 +394,22 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
   const parentLog = sharedKey("eddsa-for-the-parent-log");
   const all = [own, parentLog, ...keysFor("log:strict-vectors", "log:parent")];
   it.each([
-    ["checkpoint", "parent-witness-covered", all, WITHHELD],
     ["parent", "parent-witness-covered", all, WITHHELD],
-    // The leaf commits to the earlier checkpoint's octets, so a statement
-    // signed again is not the one the parent log holds: that still fails.
-    // Without the parent log's key that entry is not checked.
+    // The leaf commits to these two checkpoints' octets, so a statement signed
+    // again is not the one the parent log holds: that still fails. Without the
+    // parent log's key that entry is not checked.
+    [
+      "checkpoint",
+      "parent-witness-covered",
+      all,
+      { status: "fail", findings: ["parent_witness_entry_not_included"] },
+    ],
+    [
+      "checkpoint",
+      "parent-witness-covered",
+      [own, ...checkpointKeys],
+      WITHHELD,
+    ],
     [
       "earlier",
       "parent-witness-earlier-uncovered",
@@ -351,10 +424,9 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
     ],
   ])("labels the parent-log witness: %s", async (part, id, keys, want) => {
     const bundle = bundleOf(id);
-    const block = (bundle.extensions as Record<string, Record<string, Obj>>)[
-      "parent-log-witness/v1"
-    ]!;
-    resign((part === "checkpoint" ? bundle : block[part]!).checkpoint);
+    resign(
+      (part === "checkpoint" ? bundle : parentBlock(bundle)[part]!).checkpoint,
+    );
     const strict = await strictOf(bundle, keys);
     expect(claim(strict.parentWitness!)).toEqual(want);
     expect(strict.verdict).toBe(

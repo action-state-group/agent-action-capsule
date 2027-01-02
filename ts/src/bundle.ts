@@ -698,7 +698,7 @@ async function labelLaterForm(
   });
   const { plain, strict } = results;
   if (strict === undefined) return { plain: labelled(plain) };
-  const { witnesses, parentWitness, claims } = strict.strict;
+  const { witnesses, claims } = strict.strict;
   return {
     plain: labelled(plain),
     strict: {
@@ -710,10 +710,6 @@ async function labelLaterForm(
         witnesses: witnesses?.findings.includes("checkpoint_unverified")
           ? withLabel(witnesses)
           : witnesses,
-        parentWitness:
-          parentWitness === null || parentWitness.status === "fail"
-            ? parentWitness
-            : withLabel(parentWitness),
         claims: claims.map((claim) =>
           claim.name === "interval_coverage" ||
           claim.name === "per_record_membership"
@@ -1112,13 +1108,20 @@ async function strict(
   }
 
   const witnesses = await computations.attempt(
-    () =>
-      verifyWitnessReceipts(
-        stated.witnesses,
-        checkpoint.signed,
-        checkpoint.cose,
-        options.witnessDirectory,
-      ),
+    async () => {
+      const malformed =
+        checkpoint.laterForm === undefined
+          ? []
+          : await malformedReceipts(stated.witnesses);
+      return malformed.length > 0
+        ? { status: "fail" as const, findings: malformed, receipts: [] }
+        : verifyWitnessReceipts(
+            stated.witnesses,
+            checkpoint.signed,
+            checkpoint.cose,
+            options.witnessDirectory,
+          );
+    },
     { status: "withheld" as const, findings: [], receipts: [] },
   );
   const parentWitness =
@@ -1129,7 +1132,7 @@ async function strict(
             verifyParentLogWitness(
               (bundle.extensions as Bundle)[PARENT_LOG_WITNESS_KIND],
               checkpoint.signed,
-              checkpoint.cose,
+              checkpoint.cose ?? checkpoint.laterForm,
               options.witnessDirectory,
               options.checkpointKeys,
             ),
@@ -1347,6 +1350,8 @@ async function strictCheckpoint(
   cose?: Uint8Array;
   /** No key here covers the checkpoint, so its signature was not checked. */
   uncovered?: true;
+  /** The COSE bytes of a checkpoint of a form this version does not know. */
+  laterForm?: Uint8Array;
 }> {
   const encoded = stated.cose;
   // A present null states a signature and supplies none: malformed, as the
@@ -1413,6 +1418,7 @@ async function strictCheckpoint(
                   : "checkpoint_unverified",
               ],
             },
+        ...(refusal === "later-form" ? { laterForm: cose } : {}),
         uncovered: true,
       };
     // The signature holds; only the claims' CBOR key order is wrong (written
@@ -1458,6 +1464,31 @@ async function strictCheckpoint(
   ];
   if (findings.length) return { claim: fail(...findings) };
   return { claim: pass(), signed, cose };
+}
+
+/**
+ * The entries of a checkpoint's `witnesses` that are no receipt at all, which
+ * needs nothing from the checkpoint. With no directory no receipt is checked
+ * against the empty fields given here.
+ */
+async function malformedReceipts(
+  receipts: unknown,
+): Promise<readonly string[]> {
+  const nothing: SignedCheckpointFields = {
+    log_id: "",
+    mmr_size: 0,
+    root: "",
+    key_id: "",
+    timestamp: "",
+    prev_size: 0,
+    prev_root: "",
+  };
+  const { findings } = await verifyWitnessReceipts(
+    receipts,
+    nothing,
+    new Uint8Array(),
+  );
+  return findings.filter((f) => f.startsWith("witness_receipt_malformed:"));
 }
 
 /**

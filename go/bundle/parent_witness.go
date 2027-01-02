@@ -169,7 +169,8 @@ func parentWitnessRoot(leaf []byte, index uint64, path [][]byte) []byte {
 
 // VerifyParentLogWitness checks a parent-log-witness/v1 block against the
 // Bundle's signed checkpoint (signed and checkpointCOSE; nil when the
-// checkpoint was not authenticated) and the Receipts over the parent
+// checkpoint was not authenticated, signed alone nil when it is of a later
+// form) and the Receipts over the parent
 // checkpoint under directory. It applies the draft's checks in order and
 // stops at the first that fails; it never panics on its input.
 func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory) ParentWitnessResult {
@@ -182,7 +183,8 @@ func VerifyParentLogWitness(block interface{}, signed *witness.SignedCheckpoint,
 func VerifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
 	result := verifyParentLogWitnessWithKeys(block, signed, checkpointCOSE, directory, trusted)
 	labelParentWitness(&result, checkpointCOSE, block, trusted)
-	if result.Status != witness.StatusFail && blockStatesLaterForm(block, trusted) {
+	ownLaterForm := signed == nil && checkpointCOSE != nil && isLaterForm(checkpointCOSE, trusted)
+	if result.Status != witness.StatusFail && (ownLaterForm || blockStatesLaterForm(block, trusted)) {
 		result.Findings = append(slices.Clone(result.Findings), findingLaterForm)
 	}
 	return result
@@ -200,7 +202,9 @@ func blockStatesLaterForm(block interface{}, trusted []checkpoint.TrustedSigner)
 // verifyParentLogWitnessWithKeys is VerifyParentLogWitnessWithKeys before the
 // draft -01 label.
 func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
-	if signed == nil || checkpointCOSE == nil {
+	// Of a Bundle's checkpoint in a later form only the octets are known: the
+	// checks that need no field of it run, and none of them makes it pass.
+	if checkpointCOSE == nil || signed == nil && !isLaterForm(checkpointCOSE, trusted) {
 		return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	}
 	object, isObject := block.(map[string]interface{})
@@ -211,8 +215,11 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	// An earlier or parent checkpoint that no key covers, or of a later form,
 	// leaves the block not shown, after every check that does not need its signed fields.
 	unchecked := ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
-	covered, coveredCOSE := *signed, checkpointCOSE
-	coveredChecked := true
+	covered, coveredCOSE := witness.SignedCheckpoint{}, checkpointCOSE
+	coveredChecked := signed != nil
+	if coveredChecked {
+		covered = *signed
+	}
 	if earlier, present := object["earlier"]; present {
 		prior, priorCOSE, outcome := signedCheckpointOf(earlier, trusted)
 		switch outcome {
@@ -224,10 +231,15 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 		earlierObject, _ := earlier.(map[string]interface{})
 		proof, proofOK := parseConsistencyProof(earlierObject["consistency_proof"])
 		if notRead(outcome) {
-			if !proofOK || proof.NewSize != signed.MMRSize {
+			if !proofOK || signed != nil && proof.NewSize != signed.MMRSize {
 				return parentWitnessFail("parent_witness_earlier_checkpoint_not_a_prefix")
 			}
 			coveredChecked = false
+		} else if signed == nil {
+			if !proofOK || proof.OldSize != prior.MMRSize {
+				return parentWitnessFail("parent_witness_earlier_checkpoint_not_a_prefix")
+			}
+			covered, coveredChecked = prior, true
 		} else {
 			if prior.KeyID != signed.KeyID || prior.LogID != signed.LogID || prior.MMRSize >= signed.MMRSize {
 				return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
@@ -276,7 +288,7 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 		return parentWitnessFail("parent_witness_parent_checkpoint_signature_invalid")
 	}
 	parentChecked := outcome == checkpoint.OutcomeVerified
-	if parentChecked && parentSigned.KeyID != signed.KeyID {
+	if parentChecked && signed != nil && parentSigned.KeyID != signed.KeyID {
 		return parentWitnessFail("parent_witness_parent_signer_differs")
 	}
 	parent, _ := object["parent"].(map[string]interface{})
@@ -303,7 +315,7 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	// The receipts are over the parent checkpoint, so a bad one fails even
 	// when the checkpoint the leaf names was not checked.
 	status, findings, receipts := witness.VerifyReceipts(parent["witnesses"], &parentSigned, parentCOSE, directory)
-	if !coveredChecked && status != witness.StatusFail {
+	if (signed == nil || !coveredChecked) && status != witness.StatusFail {
 		return unchecked
 	}
 	result := ParentWitnessResult{Status: status, Findings: findings, Receipts: receipts}

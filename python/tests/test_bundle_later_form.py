@@ -96,8 +96,19 @@ def test_a_later_form_is_withheld_with_its_own_finding(payload):
     assert _claim(strict.checkpoint) == ("withheld", LATER)
     assert (_claim(strict.interval_coverage), _claim(strict.per_record_membership)) == (WITHHELD, WITHHELD)
     assert _claim(strict.witnesses) == ("withheld", ("witness_receipt_absent",))
-    bundle["checkpoint"]["witnesses"] = [{"ts_url": "https://witness.example"}]
-    assert _claim(verify_bundle(bundle, strict=True, checkpoint_keys=KEYS).witnesses) == WITHHELD
+
+
+@later
+def test_receipts_are_withheld_unless_one_is_no_receipt_at_all():
+    bundle = _case("eddsa-covering-key")
+    _resign(bundle["checkpoint"])
+    receipt = {"ts_url": "https://witness.example", "entry_hash": "00", "receipt_b64": "AA==", "leaf_index": 0, "tree_size": 1}
+    bundle["checkpoint"]["witnesses"] = [receipt]
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=KEYS)
+    assert (result.verdict, _claim(result.witnesses)) == ("INCOMPLETE", WITHHELD)
+    bundle["checkpoint"]["witnesses"] = [receipt, {"ts_url": "https://witness.example"}]
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=KEYS)
+    assert (result.verdict, _claim(result.witnesses)) == ("INVALID", ("fail", ("witness_receipt_malformed:1",)))
 
 
 @later
@@ -216,10 +227,10 @@ def test_the_parent_log_witness_is_labelled(part):
         for name in ("eddsa", "eddsa-for-the-parent-log")
     )
     keys = [own, parent, *_keys("log:strict-vectors", "log:parent")]
-    if part == "earlier":
-        # The leaf commits to the earlier checkpoint's octets, so a statement
-        # signed again is not the one the parent log holds: that still fails,
-        # and a failed result is not labelled.
+    if part != "parent":
+        # The leaf commits to this checkpoint's octets, so a statement signed
+        # again is not the one the parent log holds: that still fails, and a
+        # failed result is not labelled.
         failed = verify_bundle(bundle, strict=True, checkpoint_keys=keys).parent_witness
         assert _claim(failed) == ("fail", ("parent_witness_entry_not_included",))
         # Without the parent log's key that entry is not checked.
@@ -227,6 +238,29 @@ def test_the_parent_log_witness_is_labelled(part):
     result = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
     assert (result.verdict, _claim(result.parent_witness)) == ("INCOMPLETE", WITHHELD)
     assert {e.status for e in result.extensions} == {"withheld"}
+
+
+@later
+@pytest.mark.parametrize(
+    "edit, finding",
+    [
+        (None, "parent_witness_malformed"),
+        (lambda b: b.update(path="no list"), "parent_witness_path_malformed"),
+        (lambda b: b.update(salt=""), "parent_witness_leaf_malformed"),
+        (lambda b: b["parent"].update(checkpoint={"cose": "AA"}), "parent_witness_parent_checkpoint_malformed"),
+        (lambda b: _resign(b["parent"]["checkpoint"], alter=True), "parent_witness_parent_checkpoint_signature_invalid"),
+        (lambda b: b["parent"].update(entry_index=True), "parent_witness_entry_not_included"),
+    ],
+)
+def test_the_parent_block_can_still_fail_under_a_later_form(edit, finding):
+    bundle = _case("parent-witness-covered")
+    _resign(bundle["checkpoint"])
+    if edit is None:
+        bundle["extensions"]["parent-log-witness/v1"] = []
+    else:
+        edit(bundle["extensions"]["parent-log-witness/v1"])
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=_keys("log:strict-vectors", "log:parent"))
+    assert (result.verdict, _claim(result.parent_witness)) == ("INVALID", ("fail", (finding,)))
 
 
 @later

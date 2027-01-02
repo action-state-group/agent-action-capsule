@@ -162,11 +162,12 @@ def verify_parent_log_witness(
     """Check a parent-log-witness/v1 block (:func:`_verify_parent_log_witness`),
     labelled ``checkpoint_earlier_form`` when the Bundle's checkpoint, the
     parent log's or the earlier one is in the draft -01 form, and
-    ``checkpoint_later_form`` when the parent log's or the earlier one is of a
-    later form. A failed result is left as it is."""
+    ``checkpoint_later_form`` when one of them is of a later form. A failed
+    result is left as it is."""
     from .bundle import (
         _EARLIER_FORM,
         _EARLIER_FORM_FINDING,
+        _LATER_FORM,
         _LATER_FORM_FINDING,
         _is_earlier_form,
         _is_later_form,
@@ -181,7 +182,8 @@ def verify_parent_log_witness(
         _is_earlier_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)
     ):
         result = replace(result, findings=(*result.findings, _EARLIER_FORM_FINDING))
-    if any(_is_later_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)):
+    own_later = signed is None and checkpoint_cose and _refusal(checkpoint_cose, checkpoint_keys) == _LATER_FORM
+    if own_later or any(_is_later_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)):
         result = replace(result, findings=(*result.findings, _LATER_FORM_FINDING))
     return result
 
@@ -196,13 +198,18 @@ def _verify_parent_log_witness(
 ) -> ParentWitnessResult:
     """Check a ``parent-log-witness/v1`` block against the Bundle's SIGNED
     checkpoint (``signed``, its fields as ``checkpoint.cose`` states them, and
-    ``checkpoint_cose``, its octets; ``None`` when it did not verify), and the
+    ``checkpoint_cose``, its octets; ``None`` when it did not verify, ``signed``
+    alone ``None`` when it is of a later form), and the
     Receipts over the parent checkpoint under ``directory`` (``None`` trusts
     no witness). ``checkpoint_keys`` are
     :func:`~agent_action_capsule.bundle.verify_bundle`'s, for the earlier and
     parent checkpoints. Never raises on its input; raises :class:`ValueError`
     for ``checkpoint_keys`` the installed CLL cannot take."""
-    if signed is None or checkpoint_cose is None:
+    from .bundle import _LATER_FORM, _refusal
+
+    # Of a Bundle's checkpoint in a later form only the octets are known: the
+    # checks that need no field of it run, and none of them makes it pass.
+    if checkpoint_cose is None or (signed is None and _refusal(checkpoint_cose, checkpoint_keys) != _LATER_FORM):
         return ParentWitnessResult("withheld", ("checkpoint_unverified",))
     # A verified checkpoint means cll is installed.
     from cll.checkpoint import verify_consistency, verify_inclusion
@@ -229,9 +236,13 @@ def _verify_parent_log_witness(
             return _fail("parent_witness_earlier_checkpoint_signature_invalid")
         proof = _consistency_proof(earlier.get("consistency_proof"))
         if error == "unverified":
-            if proof is None or proof.size_b != signed["mmr_size"]:
+            if proof is None or (signed is not None and proof.size_b != signed["mmr_size"]):
                 return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
             covered = None
+        elif signed is None:
+            if proof is None or proof.size_a != prior["mmr_size"]:
+                return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
+            covered = prior
         else:
             if prior["key_id"] != signed["key_id"] or prior["log_id"] != signed["log_id"] or prior["mmr_size"] >= signed["mmr_size"]:
                 return _fail("parent_witness_earlier_checkpoint_not_this_log")
@@ -278,7 +289,7 @@ def _verify_parent_log_witness(
     if error == "invalid":
         return _fail("parent_witness_parent_checkpoint_signature_invalid")
     parent_checked = error is None
-    if parent_checked and parent_signed["key_id"] != signed["key_id"]:
+    if parent_checked and signed is not None and parent_signed["key_id"] != signed["key_id"]:
         return _fail("parent_witness_parent_signer_differs")
     if not isinstance(parent.get("log_id"), str) or (parent_checked and parent["log_id"] != parent_signed["log_id"]):
         return _fail("parent_witness_parent_log_id_mismatch")
@@ -317,7 +328,7 @@ def _verify_parent_log_witness(
     # The receipts are over the parent checkpoint, so a bad one fails even when
     # the checkpoint the leaf names was not checked.
     status, findings, receipts = verify_witness_receipts(parent.get("witnesses"), parent_signed, parent_cose, directory)
-    if covered is None and status != "fail":
+    if (signed is None or covered is None) and status != "fail":
         return unchecked
     if not leaf_known and status != "fail":
         # The installed CLL does not compute the leaf the parent log names.
