@@ -28,6 +28,7 @@ BATCH = json.loads((VECTORS / "verifier-batch" / "vectors.json").read_text())["e
 SIGNER = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
 PUBLIC = SIGNER.public_key().public_bytes_raw()
 V2 = "application/cll-checkpoint-v2"
+TODAY = "application/cll-checkpoint+cbor"
 LATER = ("checkpoint_later_form",)
 WITHHELD = ("withheld", ("checkpoint_unverified", "checkpoint_later_form"))
 
@@ -220,13 +221,11 @@ def test_an_empty_history_is_labelled_on_its_checkpoint_alone():
 def test_the_parent_log_witness_is_labelled(part):
     bundle = _case("parent-witness-earlier-uncovered" if part == "earlier" else "parent-witness-covered")
     block = bundle["extensions"]["parent-log-witness/v1"]
-    _resign((bundle if part == "checkpoint" else block[part])["checkpoint"])
-    shared = STRICT["checkpoint_outcomes"]["keys"]
-    own, parent = (
-        TrustedKey(shared[name]["log_id"], -8, bytes.fromhex(shared[name]["public_key_hex"]))
-        for name in ("eddsa", "eddsa-for-the-parent-log")
-    )
-    keys = [own, parent, *_keys("log:strict-vectors", "log:parent")]
+    parts = {"checkpoint": bundle, **{name: block[name] for name in ("parent", "earlier") if name in block}}
+    # One key signs them all: another signer is a failure of its own.
+    for name, stated in parts.items():
+        _resign(stated["checkpoint"], content_type=V2 if name == part else TODAY)
+    keys = _keys("log:strict-vectors", "log:parent")
     if part != "parent":
         # The leaf commits to this checkpoint's octets, so a statement signed
         # again is not the one the parent log holds: that still fails, and a
@@ -234,10 +233,61 @@ def test_the_parent_log_witness_is_labelled(part):
         failed = verify_bundle(bundle, strict=True, checkpoint_keys=keys).parent_witness
         assert _claim(failed) == ("fail", ("parent_witness_entry_not_included",))
         # Without the parent log's key that entry is not checked.
-        keys = [own, *_keys("log:strict-vectors")]
+        keys = keys[:1]
     result = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
     assert (result.verdict, _claim(result.parent_witness)) == ("INCOMPLETE", WITHHELD)
     assert {e.status for e in result.extensions} == {"withheld"}
+
+
+@later
+@pytest.mark.parametrize("plain", [False, True])
+def test_its_signed_log_and_key_are_compared(plain):
+    """The signed header of a later form names its log and key, so a stated copy
+    that differs is wrong whatever the payload holds."""
+    bundle = _case("eddsa-covering-key")
+    _resign(bundle["checkpoint"])
+    bundle["checkpoint"]["log_id"] = bundle["completeness_certificate"]["log_id"] = "log:other"
+    if plain:
+        result = verify_bundle(bundle, checkpoint_keys=KEYS)
+        assert _claim(result.interval_coverage) == ("fail", ("checkpoint_authentication_invalid",))
+        return
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=KEYS)
+    assert (result.verdict, _claim(result.checkpoint)) == ("INVALID", ("fail", ("checkpoint_field_mismatch:log_id",)))
+    bundle = _case("eddsa-covering-key")
+    _resign(bundle["checkpoint"])
+    bundle["checkpoint"]["key_id"] = "00" * 32
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=KEYS)
+    assert (result.verdict, _claim(result.checkpoint)) == ("INVALID", ("fail", ("checkpoint_field_mismatch:key_id",)))
+
+
+@later
+@pytest.mark.parametrize(
+    "case, part, log_id, finding",
+    [
+        ("parent-witness-covered", "parent", None, "parent_witness_parent_signer_differs"),
+        ("parent-witness-covered", "checkpoint", None, "parent_witness_parent_signer_differs"),
+        ("parent-witness-earlier-uncovered", "earlier", None, "parent_witness_earlier_checkpoint_not_this_log"),
+        ("parent-witness-covered", "parent", "log:other", "parent_witness_parent_log_id_mismatch"),
+        ("parent-witness-covered", "block", "log:other", "parent_witness_leaf_does_not_name_this_checkpoint"),
+    ],
+)
+def test_the_parent_block_compares_its_signed_log_and_key(case, part, log_id, finding):
+    bundle = _case(case)
+    block = bundle["extensions"]["parent-log-witness/v1"]
+    if log_id is None:
+        # The others keep the key the shared case signed them with.
+        _resign((bundle if part == "checkpoint" else block[part])["checkpoint"])
+    else:
+        for stated in (bundle, block["parent"]):
+            _resign(stated["checkpoint"])
+        (block if part == "block" else block[part])["log_id"] = log_id
+    shared = STRICT["checkpoint_outcomes"]["keys"]
+    keys = [
+        TrustedKey(shared[name]["log_id"], -8, bytes.fromhex(shared[name]["public_key_hex"]))
+        for name in ("eddsa", "eddsa-for-the-parent-log")
+    ]
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=[*keys, *_keys("log:strict-vectors", "log:parent")])
+    assert (result.verdict, _claim(result.parent_witness)) == ("INVALID", ("fail", (finding,)))
 
 
 @later
@@ -275,8 +325,7 @@ def test_an_entry_that_is_no_receipt_fails_under_a_later_parent_checkpoint(own):
     result = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
     assert _claim(result.parent_witness) == ("withheld", ("checkpoint_unverified",))
     _resign(parent["checkpoint"])
-    if own:
-        _resign(bundle["checkpoint"])
+    _resign(bundle["checkpoint"], content_type=V2 if own else TODAY)
     result = verify_bundle(bundle, strict=True, checkpoint_keys=[*keys, *_keys("log:parent")])
     assert (result.verdict, _claim(result.parent_witness)) == ("INVALID", ("fail", ("witness_receipt_malformed:0",)))
 

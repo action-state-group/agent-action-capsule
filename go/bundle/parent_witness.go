@@ -202,8 +202,9 @@ func blockStatesLaterForm(block interface{}, trusted []checkpoint.TrustedSigner)
 // verifyParentLogWitnessWithKeys is VerifyParentLogWitnessWithKeys before the
 // draft -01 label.
 func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedCheckpoint, checkpointCOSE []byte, directory witness.Directory, trusted []checkpoint.TrustedSigner) ParentWitnessResult {
-	// Of a Bundle's checkpoint in a later form only the octets are known: the
-	// checks that need no field of it run, and none of them makes it pass.
+	// Of a Bundle's checkpoint in a later form only the octets and the signed
+	// header's log and key are known: the checks that need no other field of it
+	// run, and none of them makes it pass.
 	if checkpointCOSE == nil || signed == nil && !isLaterForm(checkpointCOSE, trusted) {
 		return ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
 	}
@@ -215,6 +216,14 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 	// An earlier or parent checkpoint that no key covers, or of a later form,
 	// leaves the block not shown, after every check that does not need its signed fields.
 	unchecked := ParentWitnessResult{Status: witness.StatusWithheld, Findings: []string{"checkpoint_unverified"}}
+	identityOf := func(signed *witness.SignedCheckpoint, octets []byte) *checkpointIdentity {
+		if signed != nil {
+			return &checkpointIdentity{logID: signed.LogID, keyID: signed.KeyID}
+		}
+		return laterFormIdentity(octets, trusted)
+	}
+	own := identityOf(signed, checkpointCOSE)
+	coveredIdentity := own
 	covered, coveredCOSE := witness.SignedCheckpoint{}, checkpointCOSE
 	coveredChecked := signed != nil
 	if coveredChecked {
@@ -229,6 +238,14 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 			return parentWitnessFail("parent_witness_earlier_checkpoint_signature_invalid")
 		}
 		earlierObject, _ := earlier.(map[string]interface{})
+		verifiedPrior := &prior
+		if outcome != checkpoint.OutcomeVerified {
+			verifiedPrior = nil
+		}
+		coveredIdentity = identityOf(verifiedPrior, priorCOSE)
+		if coveredIdentity.differs(own) {
+			return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
+		}
 		proof, proofOK := parseConsistencyProof(earlierObject["consistency_proof"])
 		if notRead(outcome) {
 			if !proofOK || signed != nil && proof.NewSize != signed.MMRSize {
@@ -241,7 +258,7 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 			}
 			covered, coveredChecked = prior, true
 		} else {
-			if prior.KeyID != signed.KeyID || prior.LogID != signed.LogID || prior.MMRSize >= signed.MMRSize {
+			if prior.MMRSize >= signed.MMRSize {
 				return parentWitnessFail("parent_witness_earlier_checkpoint_not_this_log")
 			}
 			oldRoot, oldErr := hex.DecodeString(prior.Root)
@@ -257,7 +274,7 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 
 	logID, logOK := object["log_id"].(string)
 	size, sizeOK := uintValue(object["size"])
-	if !logOK || !sizeOK || coveredChecked && (logID != covered.LogID || size != covered.MMRSize) {
+	if !logOK || !sizeOK || coveredIdentity != nil && logID != coveredIdentity.logID || coveredChecked && size != covered.MMRSize {
 		return parentWitnessFail("parent_witness_leaf_does_not_name_this_checkpoint")
 	}
 	rawPath, pathIsList := object["path"].([]interface{})
@@ -288,11 +305,16 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 		return parentWitnessFail("parent_witness_parent_checkpoint_signature_invalid")
 	}
 	parentChecked := outcome == checkpoint.OutcomeVerified
-	if parentChecked && signed != nil && parentSigned.KeyID != signed.KeyID {
+	verifiedParent := &parentSigned
+	if !parentChecked {
+		verifiedParent = nil
+	}
+	parentIdentity := identityOf(verifiedParent, parentCOSE)
+	if parentIdentity != nil && own != nil && parentIdentity.keyID != own.keyID {
 		return parentWitnessFail("parent_witness_parent_signer_differs")
 	}
 	parent, _ := object["parent"].(map[string]interface{})
-	if parentLogID, isString := parent["log_id"].(string); !isString || parentChecked && parentLogID != parentSigned.LogID {
+	if parentLogID, isString := parent["log_id"].(string); !isString || parentIdentity != nil && parentLogID != parentIdentity.logID {
 		return parentWitnessFail("parent_witness_parent_log_id_mismatch")
 	}
 	entryIndex, entryOK := uintValue(parent["entry_index"])

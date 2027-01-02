@@ -213,10 +213,11 @@ def _verify_parent_log_witness(
     :func:`~agent_action_capsule.bundle.verify_bundle`'s, for the earlier and
     parent checkpoints. Never raises on its input; raises :class:`ValueError`
     for ``checkpoint_keys`` the installed CLL cannot take."""
-    from .bundle import _LATER_FORM, _refusal
+    from .bundle import _LATER_FORM, _later_form_identity, _refusal
 
-    # Of a Bundle's checkpoint in a later form only the octets are known: the
-    # checks that need no field of it run, and none of them makes it pass.
+    # Of a Bundle's checkpoint in a later form only the octets and the signed
+    # header's log and key are known: the checks that need no other field of it
+    # run, and none of them makes it pass.
     if checkpoint_cose is None or (signed is None and _refusal(checkpoint_cose, checkpoint_keys) != _LATER_FORM):
         return ParentWitnessResult("withheld", ("checkpoint_unverified",))
     # A verified checkpoint means cll is installed.
@@ -233,6 +234,8 @@ def _verify_parent_log_witness(
     # An earlier or parent checkpoint that no key covers, or of a later form,
     # leaves the block not shown, after every check that does not need its signed fields.
     unchecked = ParentWitnessResult("withheld", ("checkpoint_unverified",))
+    own: Mapping[str, Any] | None = signed or _later_form_identity(checkpoint_cose, checkpoint_keys)
+    named = own
     covered: Mapping[str, Any] | None = signed
     covered_cose = checkpoint_cose
     if "earlier" in block:
@@ -242,6 +245,9 @@ def _verify_parent_log_witness(
             return _fail("parent_witness_earlier_checkpoint_malformed")
         if error == "invalid":
             return _fail("parent_witness_earlier_checkpoint_signature_invalid")
+        named = prior or _later_form_identity(prior_cose, checkpoint_keys)
+        if named is not None and own is not None and any(named[name] != own[name] for name in ("key_id", "log_id")):
+            return _fail("parent_witness_earlier_checkpoint_not_this_log")
         proof = _consistency_proof(earlier.get("consistency_proof"))
         if error == "unverified":
             if proof is None or (signed is not None and proof.size_b != signed["mmr_size"]):
@@ -252,7 +258,7 @@ def _verify_parent_log_witness(
                 return _fail("parent_witness_earlier_checkpoint_not_a_prefix")
             covered = prior
         else:
-            if prior["key_id"] != signed["key_id"] or prior["log_id"] != signed["log_id"] or prior["mmr_size"] >= signed["mmr_size"]:
+            if prior["mmr_size"] >= signed["mmr_size"]:
                 return _fail("parent_witness_earlier_checkpoint_not_this_log")
             if (
                 proof is None
@@ -270,7 +276,8 @@ def _verify_parent_log_witness(
     if (
         not isinstance(log_id, str)
         or not _uint(size)
-        or (covered is not None and (log_id != covered["log_id"] or size != covered["mmr_size"]))
+        or (named is not None and log_id != named["log_id"])
+        or (covered is not None and size != covered["mmr_size"])
     ):
         return _fail("parent_witness_leaf_does_not_name_this_checkpoint")
     path = block.get("path")
@@ -297,9 +304,12 @@ def _verify_parent_log_witness(
     if error == "invalid":
         return _fail("parent_witness_parent_checkpoint_signature_invalid")
     parent_checked = error is None
-    if parent_checked and signed is not None and parent_signed["key_id"] != signed["key_id"]:
+    parent_named = parent_signed or _later_form_identity(parent_cose, checkpoint_keys)
+    if parent_named is not None and own is not None and parent_named["key_id"] != own["key_id"]:
         return _fail("parent_witness_parent_signer_differs")
-    if not isinstance(parent.get("log_id"), str) or (parent_checked and parent["log_id"] != parent_signed["log_id"]):
+    if not isinstance(parent.get("log_id"), str) or (
+        parent_named is not None and parent["log_id"] != parent_named["log_id"]
+    ):
         return _fail("parent_witness_parent_log_id_mismatch")
     entry_index = parent.get("entry_index")
     from .bundle import _inclusion_proof, _is_later_form

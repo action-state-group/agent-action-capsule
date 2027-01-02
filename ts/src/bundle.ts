@@ -52,6 +52,7 @@ import {
   EARLIER_FORM_FINDING,
   isEarlierForm,
   isLaterForm,
+  laterFormIdentity,
   malformedReceipts,
   LATER_FORM_FINDING,
   notRead,
@@ -1403,8 +1404,24 @@ async function strictCheckpoint(
         typeof stated.log_id === "string" &&
         certificate.log_id === stated.log_id
       );
+    // The signed header of a later form names its log and key.
+    const known =
+      refusal === "later-form"
+        ? await laterFormIdentity(cose, checkpointKeys)
+        : undefined;
+    const logDiffers =
+      known !== undefined &&
+      [stated, certificate].some(
+        (copy) =>
+          Object.hasOwn(copy, "log_id") && !sameJson(copy.log_id, known.log_id),
+      );
     const wrong = [
-      ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
+      ...(differs || logDiffers ? ["checkpoint_field_mismatch:log_id"] : []),
+      ...(known !== undefined &&
+      Object.hasOwn(stated, "key_id") &&
+      !sameJson(stated.key_id, known.key_id)
+        ? ["checkpoint_field_mismatch:key_id"]
+        : []),
       ...missing,
     ];
     if (notRead(refusal))
@@ -1967,12 +1984,17 @@ async function authenticateCheckpoint(
     const metadata = await peerCall("checkpoint hash", () =>
       checkpointMetadata(cose, checkpointKeys),
     );
-    // A checkpoint no key covers, or of a later form, was not checked.
+    // A checkpoint no key covers, or of a later form, was not checked; the
+    // signed header of the second still names its log.
     if (
       metadata === undefined &&
       notRead(await checkpointRefusal(cose, checkpointKeys))
-    )
-      return "unchecked";
+    ) {
+      const known = await laterFormIdentity(cose, checkpointKeys);
+      return known === undefined || known.log_id === logId
+        ? "unchecked"
+        : "invalid";
+    }
     return metadata &&
       metadata.logId === logId &&
       metadata.size === BigInt(size) &&

@@ -18,6 +18,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
+	"github.com/veraison/go-cose"
 )
 
 // SelectionProducerSelected is completeness.selection of a producer-selected
@@ -535,6 +536,17 @@ func verifyCheckpointWithKeys(b bundleObject, trusted []checkpoint.TrustedSigner
 					wrong = append(wrong, "checkpoint_field_mismatch:log_id")
 				}
 			}
+			if known := laterFormIdentity(cose, trusted); known != nil {
+				// The signed header of a later form names its log and key.
+				sameLog, sameKey := sameString(known.logID), sameString(known.keyID)
+				if len(wrong) == 0 && (stated.logID.present && !sameLog(stated.logID.value) ||
+					certificate.logID.present && !sameLog(certificate.logID.value)) {
+					wrong = append(wrong, "checkpoint_field_mismatch:log_id")
+				}
+				if stated.keyID.present && !sameKey(stated.keyID.value) {
+					wrong = append(wrong, "checkpoint_field_mismatch:key_id")
+				}
+			}
 			if wrong = append(wrong, missingCheckpointFields(stated)...); len(wrong) != 0 {
 				return ClaimResult{Status: "fail", Findings: wrong}, nil, nil
 			}
@@ -670,6 +682,40 @@ func notRead(outcome checkpoint.Outcome) bool {
 // isLaterForm reports CLL's outcome later-form.
 func isLaterForm(statement []byte, trusted []checkpoint.TrustedSigner) bool {
 	return checkpoint.StatementOutcome(statement, trusted) == outcomeLaterForm
+}
+
+// checkpointIdentity is the log and the key a verified signature names.
+type checkpointIdentity struct{ logID, keyID string }
+
+// differs reports that both are known and not the same.
+func (i *checkpointIdentity) differs(other *checkpointIdentity) bool {
+	return i != nil && other != nil && *i != *other
+}
+
+// laterFormIdentity is the identity in the protected header of a checkpoint of
+// a later form, which its signature covers; nil for any other statement. CLL
+// has checked that a key given for that log verifies it.
+func laterFormIdentity(statement []byte, trusted []checkpoint.TrustedSigner) *checkpointIdentity {
+	if !isLaterForm(statement, trusted) {
+		return nil
+	}
+	var message cose.Sign1Message
+	if message.UnmarshalCBOR(statement) != nil {
+		return nil
+	}
+	kid, kidOK := message.Headers.Protected[cose.HeaderLabelKeyID].([]byte)
+	claims, claimsOK := message.Headers.Protected[cose.HeaderLabelCWTClaims].(map[interface{}]interface{})
+	if !kidOK || !claimsOK {
+		return nil
+	}
+	issuer, _ := claims[int64(cose.CWTClaimIssuer)].(string)
+	subject, _ := claims[int64(cose.CWTClaimSubject)].(string)
+	logID := issuer
+	if subject != issuer {
+		// How CLL names another log of the same issuer.
+		logID += "\x1f" + subject
+	}
+	return &checkpointIdentity{logID: logID, keyID: hex.EncodeToString(kid)}
 }
 
 // statedLaterForm reports whether a stated checkpoint object's cose is of a

@@ -841,6 +841,20 @@ def _refusal(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> str | None:
         return "unavailable"
 
 
+def _later_form_identity(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> dict[str, str] | None:
+    """The ``log_id`` and ``key_id`` in the protected header of a checkpoint of
+    a later form, which its signature covers; ``None`` for any other statement.
+    CLL has checked that a key given for that log verifies it."""
+    if _refusal(cose, checkpoint_keys) != _LATER_FORM:
+        return None
+    import cbor2
+
+    header = cbor2.loads(cbor2.loads(cose).value[0])
+    issuer, subject = header[15][1], header[15][2]
+    # CLL names another log of the same issuer by both.
+    return {"log_id": issuer if subject == issuer else f"{issuer}\x1f{subject}", "key_id": header[4].hex()}
+
+
 def _order_only_claims(cose: bytes, checkpoint_keys: Sequence[Any] | None) -> Any:
     """The claims CLL decoded from a statement it refused only for the order of
     its claims, or ``None`` when it returns none. Raises :class:`ValueError`
@@ -910,7 +924,16 @@ def _strict_checkpoint(
                 and bool(certificate)
                 and not (isinstance(ours, str) and isinstance(theirs, str) and ours == theirs)
             )
-            wrong = (("checkpoint_field_mismatch:log_id",) if differs else ()) + missing
+            # The signed header of a later form names its log and key.
+            known = _later_form_identity(cose, checkpoint_keys) or {}
+            named = tuple(
+                f"checkpoint_field_mismatch:{name}"
+                for name, value in known.items()
+                if (name in stated and not _same_json(stated[name], value))
+                or (name == "log_id" and "log_id" in certificate and not _same_json(certificate["log_id"], value))
+            )
+            log_differs = ("checkpoint_field_mismatch:log_id",)
+            wrong = (log_differs if differs and not set(log_differs) & set(named) else ()) + named + missing
             if wrong:
                 return ClaimResult("fail", wrong), {}, None
             finding = {"no-covering-key": "checkpoint_unverified", _LATER_FORM: _LATER_FORM_FINDING}.get(
@@ -1377,7 +1400,9 @@ def _authenticate_checkpoint(
         cose = _b64url_decode(encoded)
         result = _verify_checkpoint_cose(cose, checkpoint_keys)
         if not result.ok and _refusal(cose, checkpoint_keys) in _NOT_READ:
-            return "unchecked"
+            # The signed header of a later form still names its log.
+            known = _later_form_identity(cose, checkpoint_keys)
+            return "invalid" if known is not None and known["log_id"] != log_id else "unchecked"
         decoded = result.decoded
         return (
             "verified"

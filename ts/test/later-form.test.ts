@@ -110,6 +110,7 @@ const entriesOf = (octets: Uint8Array): [CborValue, CborValue][] =>
   ]);
 
 const V2 = "application/cll-checkpoint-v2";
+const TODAY = "application/cll-checkpoint+cbor";
 interface Edit {
   contentType?: string;
   payload?: (claims: Uint8Array) => Uint8Array;
@@ -297,7 +298,7 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
         findings: ["checkpoint_unverified"],
       });
       resign(parent.checkpoint);
-      if (own) resign(bundle.checkpoint);
+      resign(bundle.checkpoint, { contentType: own ? V2 : TODAY });
       const strict = await strictOf(bundle, [
         ...keys,
         ...keysFor("log:parent"),
@@ -421,49 +422,110 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
     expect(detail).toBe(`${SENTENCE} So no date is given.`);
   });
 
-  const own = sharedKey("eddsa");
-  const parentLog = sharedKey("eddsa-for-the-parent-log");
-  const all = [own, parentLog, ...keysFor("log:strict-vectors", "log:parent")];
+  const both = keysFor("log:strict-vectors", "log:parent");
+  const notHeld = {
+    status: "fail",
+    findings: ["parent_witness_entry_not_included"],
+  };
+  const parts = (bundle: Obj): [string, Obj][] => [
+    ["checkpoint", bundle],
+    ...Object.entries(parentBlock(bundle)).filter(
+      ([name]) => name === "parent" || name === "earlier",
+    ),
+  ];
+  // The leaf commits to the octets of the Bundle's or the earlier checkpoint,
+  // so a statement signed again is not the one the parent log holds: that still
+  // fails. Without the parent log's key that entry is not checked.
   it.each([
-    ["parent", "parent-witness-covered", all, WITHHELD],
-    // The leaf commits to these two checkpoints' octets, so a statement signed
-    // again is not the one the parent log holds: that still fails. Without the
-    // parent log's key that entry is not checked.
-    [
-      "checkpoint",
-      "parent-witness-covered",
-      all,
-      { status: "fail", findings: ["parent_witness_entry_not_included"] },
-    ],
-    [
-      "checkpoint",
-      "parent-witness-covered",
-      [own, ...checkpointKeys],
-      WITHHELD,
-    ],
-    [
-      "earlier",
-      "parent-witness-earlier-uncovered",
-      all,
-      { status: "fail", findings: ["parent_witness_entry_not_included"] },
-    ],
-    [
-      "earlier",
-      "parent-witness-earlier-uncovered",
-      [own, ...checkpointKeys],
-      WITHHELD,
-    ],
+    ["parent", "parent-witness-covered", both, WITHHELD],
+    ["checkpoint", "parent-witness-covered", both, notHeld],
+    ["checkpoint", "parent-witness-covered", checkpointKeys, WITHHELD],
+    ["earlier", "parent-witness-earlier-uncovered", both, notHeld],
+    ["earlier", "parent-witness-earlier-uncovered", checkpointKeys, WITHHELD],
   ])("labels the parent-log witness: %s", async (part, id, keys, want) => {
     const bundle = bundleOf(id);
-    resign(
-      (part === "checkpoint" ? bundle : parentBlock(bundle)[part]!).checkpoint,
-    );
+    // One key signs them all: another signer is a failure of its own.
+    for (const [name, stated] of parts(bundle))
+      resign(stated.checkpoint, { contentType: name === part ? V2 : TODAY });
     const strict = await strictOf(bundle, keys);
     expect(claim(strict.parentWitness!)).toEqual(want);
     expect(strict.verdict).toBe(
       want.status === "fail" ? "INVALID" : "INCOMPLETE",
     );
   });
+
+  // The signed header of a later form names its log and key, so a stated copy
+  // that differs is wrong whatever the payload holds.
+  it("compares the log its signature covers", async () => {
+    const bundle = resigned("eddsa-covering-key");
+    (bundle.checkpoint as Obj).log_id = "log:other";
+    (bundle.completeness_certificate as Obj).log_id = "log:other";
+    const plain = await verifyBundle(bundle, { checkpointKeys });
+    expect(claim(plain.intervalCoverage)).toEqual({
+      status: "fail",
+      findings: ["checkpoint_authentication_invalid"],
+    });
+    const strict = await strictOf(bundle);
+    expect(strict.verdict).toBe("INVALID");
+    expect(strict.named("checkpoint")).toEqual({
+      status: "fail",
+      findings: ["checkpoint_field_mismatch:log_id"],
+    });
+  });
+
+  it("compares the key its signature was made with", async () => {
+    const bundle = resigned("eddsa-covering-key");
+    (bundle.checkpoint as Obj).key_id = "00".repeat(32);
+    const strict = await strictOf(bundle);
+    expect(strict.verdict).toBe("INVALID");
+    expect(strict.named("checkpoint")).toEqual({
+      status: "fail",
+      findings: ["checkpoint_field_mismatch:key_id"],
+    });
+  });
+
+  const covered = "parent-witness-covered";
+  it.each([
+    [covered, "parent", "", "parent_witness_parent_signer_differs"],
+    [covered, "checkpoint", "", "parent_witness_parent_signer_differs"],
+    [
+      "parent-witness-earlier-uncovered",
+      "earlier",
+      "",
+      "parent_witness_earlier_checkpoint_not_this_log",
+    ],
+    [covered, "parent", "log:other", "parent_witness_parent_log_id_mismatch"],
+    [
+      covered,
+      "block",
+      "log:other",
+      "parent_witness_leaf_does_not_name_this_checkpoint",
+    ],
+  ])(
+    "compares the parent block's log and key: %s, %s%s",
+    async (id, part, logId, finding) => {
+      const bundle = bundleOf(id);
+      // Without a log to change, the others keep the key the shared case signed
+      // them with.
+      for (const [name, stated] of parts(bundle))
+        if (logId !== "" || name === part) resign(stated.checkpoint);
+      const block = parentBlock(bundle);
+      if (logId !== "")
+        Object.assign(part === "block" ? block : block[part]!, {
+          log_id: logId,
+        });
+      const strict = await strictOf(bundle, [
+        sharedKey("eddsa"),
+        sharedKey("eddsa-for-the-parent-log"),
+        ...both,
+      ]);
+      expect(strict.verdict).toBe("INVALID");
+      expect(claim(strict.parentWitness!)).toEqual({
+        status: "fail",
+        findings: [finding],
+      });
+    },
+  );
 
   it("labels a join whose key would come from it", async () => {
     const bundle = bundleOf("earlier-form-key-from-checkpoint");

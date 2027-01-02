@@ -24,6 +24,7 @@ import {
   isEarlierForm,
   isLaterForm,
   LATER_FORM_FINDING,
+  laterFormIdentity,
   malformedReceipts,
   notRead,
   hex,
@@ -225,8 +226,9 @@ async function unlabelledParentLogWitness(
 ): Promise<ParentWitnessResult> {
   const keys = snapshotCheckpointKeys(checkpointKeys);
   await requireCheckpointKeySupport(keys);
-  // Of a Bundle's checkpoint in a later form only the octets are known: the
-  // checks that need no field of it run, and none of them makes it pass.
+  // Of a Bundle's checkpoint in a later form only the octets and the signed
+  // header's log and key are known: the checks that need no other field of it
+  // run, and none of them makes it pass.
   if (
     cose === undefined ||
     (signed === undefined && !(await isLaterForm(cose, keys)))
@@ -239,6 +241,8 @@ async function unlabelledParentLogWitness(
 
   // An earlier or parent checkpoint that no key covers, or of a later form,
   // leaves the block not shown, after every check that does not need its signed fields.
+  const own = signed ?? (await laterFormIdentity(cose, keys));
+  let named = own;
   let covered: SignedCheckpointFields | undefined = signed,
     coveredCose = cose;
   if (Object.hasOwn(block, "earlier")) {
@@ -253,6 +257,13 @@ async function unlabelledParentLogWitness(
       (earlier as Record<string, unknown>).consistency_proof,
     );
     const known = prior.signed;
+    named = known ?? (await laterFormIdentity(prior.cose, keys));
+    if (
+      named !== undefined &&
+      own !== undefined &&
+      (named.key_id !== own.key_id || named.log_id !== own.log_id)
+    )
+      return failed("parent_witness_earlier_checkpoint_not_this_log");
     if (known === undefined) {
       if (
         proof === undefined ||
@@ -263,11 +274,7 @@ async function unlabelledParentLogWitness(
       if (proof === undefined || proof.oldSize !== BigInt(known.mmr_size))
         return failed("parent_witness_earlier_checkpoint_not_a_prefix");
     } else {
-      if (
-        known.key_id !== signed.key_id ||
-        known.log_id !== signed.log_id ||
-        known.mmr_size >= signed.mmr_size
-      )
+      if (known.mmr_size >= signed.mmr_size)
         return failed("parent_witness_earlier_checkpoint_not_this_log");
       if (
         proof === undefined ||
@@ -288,8 +295,8 @@ async function unlabelledParentLogWitness(
   if (
     typeof logId !== "string" ||
     !uint(size) ||
-    (covered !== undefined &&
-      (logId !== covered.log_id || size !== covered.mmr_size))
+    (named !== undefined && logId !== named.log_id) ||
+    (covered !== undefined && size !== covered.mmr_size)
   )
     return failed("parent_witness_leaf_does_not_name_this_checkpoint");
   const path = block.path;
@@ -325,17 +332,19 @@ async function unlabelledParentLogWitness(
   if (parentCheckpoint === "invalid")
     return failed("parent_witness_parent_checkpoint_signature_invalid");
   const parentSigned = parentCheckpoint.signed;
+  const parentNamed =
+    parentSigned ?? (await laterFormIdentity(parentCheckpoint.cose, keys));
   if (
-    parentSigned !== undefined &&
-    signed !== undefined &&
-    parentSigned.key_id !== signed.key_id
+    parentNamed !== undefined &&
+    own !== undefined &&
+    parentNamed.key_id !== own.key_id
   )
     return failed("parent_witness_parent_signer_differs");
   // signedCheckpoint read a checkpoint, so `parent` is an object.
   const stated = parent as Record<string, unknown>;
   if (
     typeof stated.log_id !== "string" ||
-    (parentSigned !== undefined && stated.log_id !== parentSigned.log_id)
+    (parentNamed !== undefined && stated.log_id !== parentNamed.log_id)
   )
     return failed("parent_witness_parent_log_id_mismatch");
   const entryIndex = stated.entry_index;

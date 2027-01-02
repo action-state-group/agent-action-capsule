@@ -8,6 +8,13 @@ import type {
 import type { TrustedKey } from "@action-state-group/cll";
 import { loadCll, requireCll, requireCllForLeaf } from "./cll.js";
 import {
+  CborMap,
+  CborTag,
+  decodeFrameItem,
+  HDR_CWT_CLAIMS,
+  type CborValue,
+} from "./cose-receipt.js";
+import {
   isHex64,
   JsonNumber,
   ComputationFailedError,
@@ -153,6 +160,42 @@ export async function isLaterForm(
     cose !== undefined &&
     (await checkpointRefusal(cose, trustedKeys)) === "later-form"
   );
+}
+
+/**
+ * The log and key in the protected header of a checkpoint of a later form,
+ * which its signature covers; undefined for any other statement. cll has
+ * checked that a key given for that log verifies it.
+ */
+export async function laterFormIdentity(
+  cose: Uint8Array | undefined,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<Pick<SignedCheckpointFields, "log_id" | "key_id"> | undefined> {
+  if (cose === undefined || !(await isLaterForm(cose, trustedKeys)))
+    return undefined;
+  const statement = decodeFrameItem(cose);
+  const octets =
+    statement instanceof CborTag && Array.isArray(statement.value)
+      ? (statement.value as readonly CborValue[])[0]
+      : undefined;
+  const header =
+    octets instanceof Uint8Array ? decodeFrameItem(octets) : undefined;
+  if (!(header instanceof CborMap)) return undefined;
+  const kid = header.get(4n),
+    claims = header.get(HDR_CWT_CLAIMS);
+  if (!(kid instanceof Uint8Array) || !(claims instanceof CborMap))
+    return undefined;
+  const issuer = claims.get(1n),
+    subject = claims.get(2n);
+  if (typeof issuer !== "string" || typeof subject !== "string")
+    return undefined;
+  return {
+    // cll names another log of the same issuer by both.
+    log_id: subject === issuer ? issuer : `${issuer}\u001f${subject}`,
+    key_id: Array.from(kid, (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    ),
+  };
 }
 
 /**
