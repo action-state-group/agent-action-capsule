@@ -218,6 +218,33 @@ func TestLaterFormParentBlockCanStillFail(t *testing.T) {
 	}
 }
 
+func TestLaterFormParentCheckpointStillNamesAnEntryThatIsNoReceipt(t *testing.T) {
+	needsLaterForm(t)
+	shared := loadOutcomeCases(t).options(t, outcomeCase{CheckpointKeys: &[]string{"eddsa"}}).CheckpointKeys
+	own := slices.Concat(shared, laterFormKeys(t, "log:strict-vectors"))
+	both := slices.Concat(own, laterFormKeys(t, "log:parent"))
+	for name, ownLater := range map[string]bool{"parent alone": false, "both": true} {
+		t.Run(name, func(t *testing.T) {
+			bundle := outcomeBundle(t, "parent-witness-covered")
+			parent := object(t, parentBlock(t, bundle)["parent"])
+			parent["witnesses"] = []interface{}{map[string]interface{}{"ts_url": "https://witness.example"}}
+			// A parent checkpoint that is only not covered by a key is left as it is today.
+			today := VerifyStrict(bundle, StrictOptions{Options: Options{CheckpointKeys: own}}).ParentWitness
+			require.NotNil(t, today)
+			assert.Equal(t, claimShape("withheld", []string{"checkpoint_unverified"}), claimShape(today.Status, today.Findings))
+			edit := laterFormEdit{contentType: laterFormV2}
+			edit.resign(t, object(t, parent["checkpoint"]))
+			if ownLater {
+				edit.resign(t, object(t, bundle["checkpoint"]))
+			}
+			strict := VerifyStrict(bundle, StrictOptions{Options: Options{CheckpointKeys: both}})
+			assert.Equal(t, VerdictInvalid, strict.Verdict)
+			require.NotNil(t, strict.ParentWitness)
+			assert.Equal(t, claimShape("fail", []string{"witness_receipt_malformed:0"}), claimShape(strict.ParentWitness.Status, strict.ParentWitness.Findings))
+		})
+	}
+}
+
 func TestLaterFormProducerSelectionKeepsItsOwnNote(t *testing.T) {
 	opts := Options{CheckpointKeys: laterFormKeys(t, "log:strict-vectors")}
 	bundle := laterFormBundle(t, "selected-ml-dsa-no-key", laterFormEdit{contentType: laterFormV2})

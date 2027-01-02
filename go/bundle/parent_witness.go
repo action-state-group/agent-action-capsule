@@ -309,6 +309,9 @@ func verifyParentLogWitnessWithKeys(block interface{}, signed *witness.SignedChe
 		}
 	}
 	if !parentChecked {
+		if malformed := malformedReceipts(parent["witnesses"]); outcome == outcomeLaterForm && len(malformed) != 0 {
+			return ParentWitnessResult{Status: witness.StatusFail, Findings: malformed}
+		}
 		return unchecked
 	}
 

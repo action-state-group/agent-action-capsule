@@ -14,7 +14,10 @@ import {
   errorName,
   rethrowComputationFailure,
 } from "./json.js";
-import type { SignedCheckpointFields } from "./witness.js";
+import {
+  verifyWitnessReceipts,
+  type SignedCheckpointFields,
+} from "./witness.js";
 
 // A JsonNumber (a decoded number kept with its spelling) is a value, not a
 // Bundle object.
@@ -456,4 +459,29 @@ export function consistencyProof(
     witness: (raw.witness as string[][]).map((path) => path.map(hex)),
     newPeaks: raw.new_peaks.map(hex),
   };
+}
+
+/**
+ * The entries of a checkpoint's `witnesses` that are no receipt at all, which
+ * needs nothing from the checkpoint. With no directory no receipt is checked
+ * against the empty fields given here.
+ */
+export async function malformedReceipts(
+  receipts: unknown,
+): Promise<readonly string[]> {
+  const nothing: SignedCheckpointFields = {
+    log_id: "",
+    mmr_size: 0,
+    root: "",
+    key_id: "",
+    timestamp: "",
+    prev_size: 0,
+    prev_root: "",
+  };
+  const { findings } = await verifyWitnessReceipts(
+    receipts,
+    nothing,
+    new Uint8Array(),
+  );
+  return findings.filter((f) => f.startsWith("witness_receipt_malformed:"));
 }

@@ -279,6 +279,37 @@ describe.skipIf(!named)("a checkpoint of a later form", () => {
     });
   });
 
+  it.each([
+    ["the parent's alone", false],
+    ["both", true],
+  ] as const)(
+    "still names an entry that is no receipt under a later parent checkpoint: %s",
+    async (_, own) => {
+      const bundle = bundleOf("parent-witness-covered");
+      const parent = parentBlock(bundle).parent!;
+      parent.witnesses = [{ ts_url: "https://witness.example" }];
+      // A parent checkpoint that is only not covered by a key is left as it is
+      // today.
+      const keys = [sharedKey("eddsa"), ...keysFor("log:strict-vectors")];
+      const today = await strictOf(bundle, keys);
+      expect(claim(today.parentWitness!)).toEqual({
+        status: "withheld",
+        findings: ["checkpoint_unverified"],
+      });
+      resign(parent.checkpoint);
+      if (own) resign(bundle.checkpoint);
+      const strict = await strictOf(bundle, [
+        ...keys,
+        ...keysFor("log:parent"),
+      ]);
+      expect(strict.verdict).toBe("INVALID");
+      expect(claim(strict.parentWitness!)).toEqual({
+        status: "fail",
+        findings: ["witness_receipt_malformed:0"],
+      });
+    },
+  );
+
   it.each(["eddsa-covering-key", "selected-ml-dsa-no-key"])(
     "is shown on a page as incomplete, with its sentence: %s",
     async (id) => {

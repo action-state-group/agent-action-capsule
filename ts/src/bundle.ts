@@ -52,6 +52,7 @@ import {
   EARLIER_FORM_FINDING,
   isEarlierForm,
   isLaterForm,
+  malformedReceipts,
   LATER_FORM_FINDING,
   notRead,
   labelledEarlierForm,
@@ -1464,31 +1465,6 @@ async function strictCheckpoint(
   ];
   if (findings.length) return { claim: fail(...findings) };
   return { claim: pass(), signed, cose };
-}
-
-/**
- * The entries of a checkpoint's `witnesses` that are no receipt at all, which
- * needs nothing from the checkpoint. With no directory no receipt is checked
- * against the empty fields given here.
- */
-async function malformedReceipts(
-  receipts: unknown,
-): Promise<readonly string[]> {
-  const nothing: SignedCheckpointFields = {
-    log_id: "",
-    mmr_size: 0,
-    root: "",
-    key_id: "",
-    timestamp: "",
-    prev_size: 0,
-    prev_root: "",
-  };
-  const { findings } = await verifyWitnessReceipts(
-    receipts,
-    nothing,
-    new Uint8Array(),
-  );
-  return findings.filter((f) => f.startsWith("witness_receipt_malformed:"));
 }
 
 /**

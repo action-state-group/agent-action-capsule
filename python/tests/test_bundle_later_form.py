@@ -264,6 +264,24 @@ def test_the_parent_block_can_still_fail_under_a_later_form(edit, finding):
 
 
 @later
+@pytest.mark.parametrize("own", [False, True])
+def test_an_entry_that_is_no_receipt_fails_under_a_later_parent_checkpoint(own):
+    bundle = _case("parent-witness-covered")
+    parent = bundle["extensions"]["parent-log-witness/v1"]["parent"]
+    parent["witnesses"] = [{"ts_url": "https://witness.example"}]
+    shared = STRICT["checkpoint_outcomes"]["keys"]["eddsa"]
+    keys = [TrustedKey(shared["log_id"], -8, bytes.fromhex(shared["public_key_hex"])), *_keys("log:strict-vectors")]
+    # A parent checkpoint that is only not covered by a key is left as it is today.
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=keys)
+    assert _claim(result.parent_witness) == ("withheld", ("checkpoint_unverified",))
+    _resign(parent["checkpoint"])
+    if own:
+        _resign(bundle["checkpoint"])
+    result = verify_bundle(bundle, strict=True, checkpoint_keys=[*keys, *_keys("log:parent")])
+    assert (result.verdict, _claim(result.parent_witness)) == ("INVALID", ("fail", ("witness_receipt_malformed:0",)))
+
+
+@later
 def test_a_join_whose_key_would_come_from_it_is_labelled():
     case = _batch("earlier-form-key-from-checkpoint")
     block = case["bundle"]["extensions"]["composed/v1"]

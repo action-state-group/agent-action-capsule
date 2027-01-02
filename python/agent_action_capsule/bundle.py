@@ -696,10 +696,9 @@ def _apply_strict(
     )
     later = not authenticated and _is_later_form(stated, checkpoint_keys)
     if later:
-        # Which entries are no receipt at all needs nothing from the checkpoint.
-        # With no directory no receipt is checked against the empty fields.
-        _, formed, _ = verify_witness_receipts(stated.get("witnesses"), {}, b"", None)
-        malformed = tuple(f for f in formed if f.startswith("witness_receipt_malformed:"))
+        from .parent_witness import _malformed_receipts
+
+        malformed = _malformed_receipts(stated.get("witnesses"))
         if malformed:
             status, findings = "fail", malformed
         # The parent block's checks that need no claim of it still run.

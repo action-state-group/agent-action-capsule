@@ -24,6 +24,7 @@ import {
   isEarlierForm,
   isLaterForm,
   LATER_FORM_FINDING,
+  malformedReceipts,
   notRead,
   hex,
   leafFormatOf,
@@ -358,7 +359,14 @@ async function unlabelledParentLogWitness(
         ))))
   )
     return failed("parent_witness_entry_not_included");
-  if (parentSigned === undefined) return unverified();
+  if (parentSigned === undefined) {
+    const malformed = (await isLaterForm(parentCheckpoint.cose, keys))
+      ? await malformedReceipts(stated.witnesses)
+      : [];
+    return malformed.length > 0
+      ? { status: "fail", findings: malformed, extent: null, receipts: [] }
+      : unverified();
+  }
 
   // The receipts are over the parent checkpoint, so a bad one fails even when
   // the checkpoint the leaf names was not checked.

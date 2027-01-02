@@ -56,6 +56,14 @@ def _fail(finding: str) -> ParentWitnessResult:
     return ParentWitnessResult("fail", (finding,))
 
 
+def _malformed_receipts(receipts: Any) -> tuple[str, ...]:
+    """The findings for the entries of a checkpoint's ``witnesses`` that are no
+    receipt at all, which needs nothing from the checkpoint. With no directory
+    no receipt is checked against the empty fields given here."""
+    _, findings, _ = verify_witness_receipts(receipts, {}, b"", None)
+    return tuple(f for f in findings if f.startswith("witness_receipt_malformed:"))
+
+
 def _uint(value: Any) -> bool:
     """A JSON integer from 0 to 2^53 - 1 (not a boolean or a float)."""
     return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 2**53 - 1
@@ -294,7 +302,7 @@ def _verify_parent_log_witness(
     if not isinstance(parent.get("log_id"), str) or (parent_checked and parent["log_id"] != parent_signed["log_id"]):
         return _fail("parent_witness_parent_log_id_mismatch")
     entry_index = parent.get("entry_index")
-    from .bundle import _inclusion_proof
+    from .bundle import _inclusion_proof, _is_later_form
 
     try:
         inclusion = _inclusion_proof(parent.get("inclusion_proof"))
@@ -323,7 +331,8 @@ def _verify_parent_log_witness(
     ):
         return _fail("parent_witness_entry_not_included")
     if not parent_checked:
-        return unchecked
+        malformed = _malformed_receipts(parent.get("witnesses")) if _is_later_form(parent["checkpoint"], checkpoint_keys) else ()
+        return ParentWitnessResult("fail", malformed) if malformed else unchecked
 
     # The receipts are over the parent checkpoint, so a bad one fails even when
     # the checkpoint the leaf names was not checked.
