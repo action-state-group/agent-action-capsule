@@ -1,0 +1,5 @@
+name = "formal"
+defaultTargets = ["EvidenceRequest"]
+
+[[lean_lib]]
+name = "EvidenceRequest"
