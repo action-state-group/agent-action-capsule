@@ -1,2 +1,0 @@
-- TypeScript: `verifyStore` marks a backfilled Capsule chained with `chain.relation: "duplicates"` as `duplicate_collapsed`, and reports a parent that is itself backfilled as `duplicate_parent_not_contemporaneous`, as the Python, Go and Rust store checks do. Both are informational; no verdict changes.
-- Python: `verify --store` says how many of the store's Capsules duplicate another one in it and so count once with it.

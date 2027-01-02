@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## evidence-result 0.5.0 — 2027-01-01
+
+- **Breaking.** The `root` feature builds with `agent-action-capsule` 0.28 (0.4.0 used 0.27). `carries_result` and `root_of` take that crate's `bundle::VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency with this one.
+- `agent-action-capsule` 0.28 fails some Capsules that 0.27 passed (its changelog lists them), and `root_of` reads only the Capsules that pass, as before. It returns `RootFailedVerification` when such a Capsule is the root. When it is another record of the Bundle, `root_of` leaves it out, so a second Result in it is no longer reported as `SecondCarrier`. Check the Bundle's own verdict before you use the Result.
+
 ## evidence-result 0.4.0 — 2026-12-28
 
 - **Breaking.** Builds with `agent-action-capsule` 0.27 (0.3.0 used 0.26). `carries_result` and `root_of` take that crate's `VerificationResult`, so a caller of them moves its own `agent-action-capsule` dependency with this one.
