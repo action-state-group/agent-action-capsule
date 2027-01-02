@@ -88,10 +88,10 @@ def tree_root(leaf_hash: bytes, index: int, path: list[bytes]) -> bytes:
 def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | None, dict[str, Any], bytes]:
     """Verify ``stated["checkpoint"]["cose"]``: ``("malformed", ...)`` when it
     is not unpadded canonical base64url or does not decode as a checkpoint,
-    ``("unverified", {}, octets)`` when no key here covers it (or this runtime
-    cannot check the one that does), ``("invalid", ...)`` when it does not verify,
+    ``("unverified", {}, octets)`` when no key here covers it, it is of a later
+    form or this runtime cannot check it, ``("invalid", ...)`` when it does not verify,
     else ``(None, signed fields, octets)``."""
-    from .bundle import _b64url_decode, _refusal, _verify_checkpoint_cose
+    from .bundle import _NOT_READ, _b64url_decode, _refusal, _verify_checkpoint_cose
 
     checkpoint = stated.get("checkpoint") if isinstance(stated, Mapping) else None
     encoded = checkpoint.get("cose") if isinstance(checkpoint, Mapping) else None
@@ -107,7 +107,7 @@ def _signed_checkpoint(stated: Any, checkpoint_keys: Any = None) -> tuple[str | 
         return "invalid", {}, b""
     if not verified.ok or verified.decoded is None:
         refusal = _refusal(cose, checkpoint_keys)
-        if refusal in ("no-covering-key", "unavailable"):
+        if refusal in _NOT_READ:
             return "unverified", {}, cose
         # CLL names a checkpoint out of key order; it was read as malformed
         # before that, and still is, never as unchecked.
@@ -161,9 +161,17 @@ def verify_parent_log_witness(
 ) -> ParentWitnessResult:
     """Check a parent-log-witness/v1 block (:func:`_verify_parent_log_witness`),
     labelled ``checkpoint_earlier_form`` when the Bundle's checkpoint, the
-    parent log's or the earlier one is in the draft -01 form. A failed result
-    is left as it is."""
-    from .bundle import _EARLIER_FORM, _EARLIER_FORM_FINDING, _is_earlier_form, _refusal
+    parent log's or the earlier one is in the draft -01 form, and
+    ``checkpoint_later_form`` when the parent log's or the earlier one is of a
+    later form. A failed result is left as it is."""
+    from .bundle import (
+        _EARLIER_FORM,
+        _EARLIER_FORM_FINDING,
+        _LATER_FORM_FINDING,
+        _is_earlier_form,
+        _is_later_form,
+        _refusal,
+    )
 
     result = _verify_parent_log_witness(block, signed, checkpoint_cose, directory, checkpoint_keys=checkpoint_keys)
     if result.status == "fail":
@@ -172,7 +180,9 @@ def verify_parent_log_witness(
     if (checkpoint_cose and _refusal(checkpoint_cose, checkpoint_keys) == _EARLIER_FORM) or any(
         _is_earlier_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)
     ):
-        return replace(result, findings=(*result.findings, _EARLIER_FORM_FINDING))
+        result = replace(result, findings=(*result.findings, _EARLIER_FORM_FINDING))
+    if any(_is_later_form(part.get("checkpoint"), checkpoint_keys) for part in parts if isinstance(part, Mapping)):
+        result = replace(result, findings=(*result.findings, _LATER_FORM_FINDING))
     return result
 
 
@@ -205,8 +215,8 @@ def _verify_parent_log_witness(
     if not isinstance(block, Mapping):
         return _fail("parent_witness_malformed")
 
-    # An earlier or parent checkpoint that no key covers leaves the block not
-    # shown, after every check that does not need its signed fields.
+    # An earlier or parent checkpoint that no key covers, or of a later form,
+    # leaves the block not shown, after every check that does not need its signed fields.
     unchecked = ParentWitnessResult("withheld", ("checkpoint_unverified",))
     covered: Mapping[str, Any] | None = signed
     covered_cose = checkpoint_cose

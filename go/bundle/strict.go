@@ -282,6 +282,11 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 		result.IntervalCoverage = unanchored(result.IntervalCoverage)
 		result.PerRecordMembership = unanchored(result.PerRecordMembership)
 	}
+	ownLaterForm := statedLaterForm(bundle["checkpoint"], opts.Options.CheckpointKeys)
+	if ownLaterForm {
+		labelLaterForm(&result.IntervalCoverage)
+		labelLaterForm(&result.PerRecordMembership)
+	}
 
 	ownEarlierForm := statedEarlierForm(bundle["checkpoint"], opts.Options.CheckpointKeys)
 	if ownEarlierForm {
@@ -332,10 +337,18 @@ func verifyStrict(value interface{}, opts StrictOptions, plain VerificationResul
 	if ownEarlierForm && status == witness.StatusPass {
 		labelEarlierForm(result.Witnesses)
 	}
+	// Receipts that are carried rest on the checkpoint; with none there is
+	// nothing to label.
+	if ownLaterForm && slices.Contains(result.Witnesses.Findings, "checkpoint_unverified") {
+		labelLaterForm(result.Witnesses)
+	}
 	result.WitnessReceipts = receipts
 	if extensionValues, isObject := bundle["extensions"].(map[string]interface{}); isObject {
 		if block, present := extensionValues[ParentLogWitnessKind]; present {
 			parentWitness := VerifyParentLogWitnessWithKeys(block, anchor, cose, directory, opts.Options.CheckpointKeys)
+			if ownLaterForm && parentWitness.Status != witness.StatusFail && !slices.Contains(parentWitness.Findings, findingLaterForm) {
+				parentWitness.Findings = append(slices.Clone(parentWitness.Findings), findingLaterForm)
+			}
 			result.ParentWitness = &parentWitness
 			result.Extensions = slices.Clone(result.Extensions)
 			for i := range result.Extensions {
@@ -504,9 +517,9 @@ func verifyCheckpointWithKeys(b bundleObject, trusted []checkpoint.TrustedSigner
 			outcome = checkpoint.OutcomeMalformed
 		}
 		switch outcome {
-		case checkpoint.OutcomeNoCoveringKey:
-			// A missing member is wrong whether or not the signature is
-			// checked, and so are two stated log_ids that are not the same
+		case checkpoint.OutcomeNoCoveringKey, outcomeLaterForm:
+			// A missing member is wrong whether or not the statement could be
+			// read, and so are two stated log_ids that are not the same
 			// string. A Bundle with no certificate (an empty History) states
 			// only one.
 			var wrong []string
@@ -520,6 +533,9 @@ func verifyCheckpointWithKeys(b bundleObject, trusted []checkpoint.TrustedSigner
 			}
 			if wrong = append(wrong, missingCheckpointFields(stated)...); len(wrong) != 0 {
 				return ClaimResult{Status: "fail", Findings: wrong}, nil, nil
+			}
+			if outcome == outcomeLaterForm {
+				return ClaimResult{Status: "withheld", Findings: []string{findingLaterForm}}, nil, nil
 			}
 			return ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, nil, nil
 		case checkpoint.OutcomeMalformed:
@@ -629,6 +645,46 @@ func sameInteger(want uint64) func(interface{}) bool {
 		parsed, ok := integer(value)
 		return ok && parsed >= 0 && uint64(parsed) == want
 	}
+}
+
+// A checkpoint that states a later form's content type, under a signature that
+// holds, was not read: what rests on it is withheld with findingLaterForm,
+// never verified and never failed for its form.
+const findingLaterForm = "checkpoint_later_form"
+
+// outcomeLaterForm is CLL's outcome for such a checkpoint, spelled out because
+// a release without it has no constant. That release calls the same checkpoint
+// malformed.
+const outcomeLaterForm = checkpoint.Outcome("later-form")
+
+// notRead reports an outcome that says nothing about the statement's claims:
+// no key covers it, or this version does not know its form.
+func notRead(outcome checkpoint.Outcome) bool {
+	return outcome == checkpoint.OutcomeNoCoveringKey || outcome == outcomeLaterForm
+}
+
+// statedLaterForm reports whether a stated checkpoint object's cose is of a
+// later form.
+func statedLaterForm(stated interface{}, trusted []checkpoint.TrustedSigner) bool {
+	object, _ := stated.(map[string]interface{})
+	encoded, ok := object["cose"].(string)
+	if !ok || !b64url.MatchString(encoded) {
+		return false
+	}
+	statement, err := strictB64URL.DecodeString(encoded)
+	return err == nil && checkpoint.StatementOutcome(statement, trusted) == outcomeLaterForm
+}
+
+// labelLaterForm withholds a claim that rests on a checkpoint of a later form
+// and labels it. A failed claim, and one that had no record to run on, is left
+// as it is.
+func labelLaterForm(claim *ClaimResult) {
+	if claim.Status == "fail" || slices.Equal(claim.Findings, []string{"no_records"}) ||
+		slices.Contains(claim.Findings, findingLaterForm) {
+		return
+	}
+	*claim = unanchored(*claim)
+	claim.Findings = append(claim.Findings, findingLaterForm)
 }
 
 // unanchored is a proof claim with no signed checkpoint behind it: a failure

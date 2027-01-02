@@ -390,10 +390,13 @@ function overNoRecords(
 function overStatedCheckpoint(
   result: BundleVerificationResult,
 ): BundleVerificationResult {
+  // checkpoint_later_form only says why the checkpoint was not checked.
+  const overCheckpoint = (finding: string): boolean =>
+    finding === "checkpoint_unverified" || isLaterFormFinding(finding);
   const read = (claim: ClaimResult): ClaimResult =>
     claim.status === "withheld" &&
-    claim.findings.length === 1 &&
-    claim.findings[0] === "checkpoint_unverified"
+    claim.findings.includes("checkpoint_unverified") &&
+    claim.findings.every(overCheckpoint)
       ? { ...claim, status: "pass" }
       : claim;
   return {
@@ -403,7 +406,7 @@ function overStatedCheckpoint(
       ? {
           ...result.intervalCoverage,
           findings: result.intervalCoverage.findings.filter(
-            (finding) => finding !== "checkpoint_unverified",
+            (finding) => !overCheckpoint(finding),
           ),
         }
       : read(result.intervalCoverage),
@@ -669,6 +672,14 @@ const fields = (value: unknown): Record<string, unknown> => object(value) ?? {};
 const EARLIER_FORM_SENTENCE =
   "This checkpoint is in the earlier form of draft -01. Its signature, its claims and any consistency proof it carries are valid, but it is not verified under the current checkpoint format.";
 
+// What a reader is told about a checkpoint of a later form. It says what the
+// checkpoint states, never that the checkpoint is newer.
+const LATER_FORM_SENTENCE =
+  "This checkpoint says it's in a form this program doesn't know, so I couldn't check it. A newer version may be able to.";
+
+const isLaterFormFinding = (finding: string): boolean =>
+  finding === "checkpoint_later_form";
+
 /** The page's verdict: the strict verifier's, in lower case. */
 export type BannerVerdict = "valid" | "incomplete" | "invalid";
 /** What became of the checkpoint signature on this page. */
@@ -737,8 +748,8 @@ const findingNames = (findings: readonly string[]): string[] => [
 
 // What the page did not check for a claim that did not fail, naming the
 // verifier's finding so a reader can match it to a full verifier's report.
-// A proof claim whose only finding is `checkpoint_unverified` is left to the
-// checkpoint sentence.
+// A claim whose only findings are `checkpoint_unverified` and
+// `checkpoint_later_form` is left to the checkpoint sentences.
 // Names each field whose value was not compared, why, and the finding.
 function notComparedSentence(
   disclosures: BundleVerificationResult["disclosures"],
@@ -764,6 +775,7 @@ function notShownWords(
   const names = findingNames(claim.findings);
   // Named by its own sentence, whatever the verdict.
   if (claim.name === "disclosures") return "";
+  if (claim.name === "checkpoint" && names.some(isLaterFormFinding)) return "";
   if (claim.name === "checkpoint")
     return names.includes("checkpoint_signature_absent")
       ? "the checkpoint signature, because the checkpoint is not signed (checkpoint_signature_absent)"
@@ -814,7 +826,9 @@ function notShownWords(
       );
     return parts.join("; ");
   }
-  const rest = names.filter((name) => name !== "checkpoint_unverified");
+  const rest = names.filter(
+    (name) => name !== "checkpoint_unverified" && !isLaterFormFinding(name),
+  );
   if (names.length > 0 && rest.length === 0) return "";
   const words = CLAIM_WORDS[claim.name];
   return rest.length > 0 ? `${words} (${rest.join(", ")})` : words;
@@ -1102,6 +1116,15 @@ function bannerWords(
     );
   }
   if (earlierForm) sentences.push(EARLIER_FORM_SENTENCE);
+  // Said even when something else failed; that is named above.
+  if (
+    [
+      stated,
+      verification.intervalCoverage,
+      verification.perRecordMembership,
+    ].some((entry) => entry?.findings.some(isLaterFormFinding))
+  )
+    sentences.push(LATER_FORM_SENTENCE);
   return { verdict, checkpoint, detail: sentences.join(" ") };
 }
 
@@ -1214,7 +1237,9 @@ function noHistoryBanner(
           .join(" ")
       : checkpoint === "absent"
         ? "This Bundle carries no signed checkpoint, so no date is given."
-        : "This page could not check its checkpoint signature, so no date is given.";
+        : verification.historyCheckpoint?.findings.some(isLaterFormFinding)
+          ? `${LATER_FORM_SENTENCE} So no date is given.`
+          : "This page could not check its checkpoint signature, so no date is given.";
   // A date from a checkpoint in the draft -01 form is shown with its sentence.
   const detail =
     checkpoint === "earlier-form" ? `${dated} ${EARLIER_FORM_SENTENCE}` : dated;

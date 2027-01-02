@@ -155,7 +155,9 @@ type ComposedJoinResult struct {
 	// each member's key came from (bundle -03, Member keys).
 	KeySources []KeySource
 	// Findings is checkpoint_earlier_form when a member the join is derived
-	// from rests on a checkpoint in the draft -01 form.
+	// from rests on a checkpoint in the draft -01 form, and
+	// checkpoint_later_form when the join is not derivable because a member's
+	// key would come from a checkpoint of a form this version does not know.
 	Findings []string
 }
 
@@ -307,6 +309,9 @@ func VerifyComposed(raw interface{}, opts Options) ComposedResult {
 		if joinResult.Derived != "" && restsOnEarlierForm(j.members[:], joinResult.KeySources, byID, result.Members, opts) {
 			joinResult.Findings = []string{findingEarlierForm}
 		}
+		if joinResult.Derived == "" && waitsOnLaterForm(joinResult.KeySources, byID, opts) {
+			joinResult.Findings = []string{findingLaterForm}
+		}
 		result.Joins = append(result.Joins, joinResult)
 		pair := j.members[0] + "," + j.members[1]
 		switch joinResult.Result {
@@ -456,6 +461,23 @@ func restsOnEarlierForm(members []string, sources []KeySource, byID map[string]c
 	return slices.ContainsFunc(sources, func(source KeySource) bool {
 		return source.Source == KeySourceLogCheckpoint &&
 			statedEarlierForm(byID[source.Member].body["checkpoint"], opts.CheckpointKeys)
+	})
+}
+
+// waitsOnLaterForm reports whether a member has no key because the checkpoint
+// it would be read from is of a later form. A root record that states a
+// signature or a key_id never takes its key from the checkpoint.
+func waitsOnLaterForm(sources []KeySource, byID map[string]composedMember, opts Options) bool {
+	return slices.ContainsFunc(sources, func(source KeySource) bool {
+		m := byID[source.Member]
+		if source.Source != KeySourceNone || m.body == nil || m.history {
+			return false
+		}
+		record := rootRecord(m)
+		_, hasSignature := record["signature"]
+		_, hasKeyID := record["key_id"]
+		return (record != nil || EmptyHistory(m.body)) && !hasSignature && !hasKeyID &&
+			statedLaterForm(m.body["checkpoint"], opts.CheckpointKeys)
 	})
 }
 

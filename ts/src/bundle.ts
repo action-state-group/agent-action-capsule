@@ -51,6 +51,9 @@ import {
   loadCheckpointMetadata,
   EARLIER_FORM_FINDING,
   isEarlierForm,
+  isLaterForm,
+  LATER_FORM_FINDING,
+  notRead,
   labelledEarlierForm,
   object,
   parseProof,
@@ -272,7 +275,9 @@ export interface VerifyBundleOptions extends CategoryCoverageInputs {
    * its log, which is how an ML-DSA checkpoint is checked. Refused (throws)
    * where the loaded cll cannot take keys, as in a browser build of a cll
    * without `checkpointOutcome`. A checkpoint no key covers is `withheld`
-   * (`checkpoint_unverified`).
+   * (`checkpoint_unverified`). So is one that states a later form this version
+   * does not know, under a signature a key given here verifies: what rests on
+   * it also carries `checkpoint_later_form`.
    */
   readonly checkpointKeys?: readonly TrustedKey[];
   /**
@@ -562,7 +567,12 @@ async function verifyPlainAndStrict(
           )
         : undefined;
     return await computations.attempt(
-      () => labelEarlierForm(bundle, options, plain, strictResult),
+      async () =>
+        labelLaterForm(
+          bundle,
+          options,
+          await labelEarlierForm(bundle, options, plain, strictResult),
+        ),
       strictResult === undefined ? { plain } : { plain, strict: strictResult },
     );
   } catch (error) {
@@ -643,6 +653,71 @@ async function labelEarlierForm(
             claim.name,
           )
             ? labelledEarlierForm(claim)
+            : claim,
+        ),
+      },
+    },
+  };
+}
+/**
+ * Withholds, and labels `checkpoint_later_form`, what rests on the Bundle's
+ * checkpoint when it is of a form this version does not know. A failed claim,
+ * and one that had no record to run on, is left as it is.
+ */
+async function labelLaterForm(
+  bundle: unknown,
+  options: VerifyBundleOptions,
+  results: {
+    plain: BundleVerificationResult;
+    strict?: StrictBundleVerificationResult;
+  },
+): Promise<{
+  plain: BundleVerificationResult;
+  strict?: StrictBundleVerificationResult;
+}> {
+  const stated =
+    object(bundle) && object(bundle.checkpoint)
+      ? bundle.checkpoint.cose
+      : undefined;
+  if (!(await isLaterForm(decodeCose(stated), options.checkpointKeys)))
+    return results;
+  const withLabel = <T extends { readonly findings: readonly string[] }>(
+    claim: T,
+  ): T =>
+    claim.findings.includes(LATER_FORM_FINDING)
+      ? claim
+      : { ...claim, findings: [...claim.findings, LATER_FORM_FINDING] };
+  const held = <T extends ClaimResult>(claim: T): T =>
+    claim.status === "fail" || claim.findings.join() === "no_records"
+      ? claim
+      : withLabel({ ...claim, ...unanchored(claim) });
+  const labelled = <T extends BundleVerificationResult>(result: T): T => ({
+    ...result,
+    intervalCoverage: held(result.intervalCoverage),
+    perRecordMembership: held(result.perRecordMembership),
+  });
+  const { plain, strict } = results;
+  if (strict === undefined) return { plain: labelled(plain) };
+  const { witnesses, parentWitness, claims } = strict.strict;
+  return {
+    plain: labelled(plain),
+    strict: {
+      ...labelled(strict),
+      strict: {
+        ...strict.strict,
+        // Receipts that are carried rest on the checkpoint; with none there is
+        // nothing to label.
+        witnesses: witnesses?.findings.includes("checkpoint_unverified")
+          ? withLabel(witnesses)
+          : witnesses,
+        parentWitness:
+          parentWitness === null || parentWitness.status === "fail"
+            ? parentWitness
+            : withLabel(parentWitness),
+        claims: claims.map((claim) =>
+          claim.name === "interval_coverage" ||
+          claim.name === "per_record_membership"
+            ? held(claim)
             : claim,
         ),
       },
@@ -1312,7 +1387,7 @@ async function strictCheckpoint(
           )
         : "no-covering-key";
     // Two stated log_ids that are not the same string are wrong whether or not
-    // the signature is checked. A Bundle with no certificate (an empty
+    // the statement could be read. A Bundle with no certificate (an empty
     // History) states only one.
     const differs =
       Object.hasOwn(stated, "log_id") &&
@@ -1326,11 +1401,18 @@ async function strictCheckpoint(
       ...(differs ? ["checkpoint_field_mismatch:log_id"] : []),
       ...missing,
     ];
-    if (refusal === "no-covering-key")
+    if (notRead(refusal))
       return {
         claim: wrong.length
           ? fail(...wrong)
-          : { status: "withheld", findings: ["checkpoint_unverified"] },
+          : {
+              status: "withheld",
+              findings: [
+                refusal === "later-form"
+                  ? LATER_FORM_FINDING
+                  : "checkpoint_unverified",
+              ],
+            },
         uncovered: true,
       };
     // The signature holds; only the claims' CBOR key order is wrong (written
@@ -1878,10 +1960,10 @@ async function authenticateCheckpoint(
     const metadata = await peerCall("checkpoint hash", () =>
       checkpointMetadata(cose, checkpointKeys),
     );
-    // A checkpoint no key covers was not checked.
+    // A checkpoint no key covers, or of a later form, was not checked.
     if (
       metadata === undefined &&
-      (await checkpointRefusal(cose, checkpointKeys)) === "no-covering-key"
+      notRead(await checkpointRefusal(cose, checkpointKeys))
     )
       return "unchecked";
     return metadata &&

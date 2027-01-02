@@ -22,6 +22,9 @@ import {
   decodeCose,
   EARLIER_FORM_FINDING,
   isEarlierForm,
+  isLaterForm,
+  LATER_FORM_FINDING,
+  notRead,
   hex,
   leafFormatOf,
   object,
@@ -123,7 +126,7 @@ async function treeRoot(
  * Verify `stated.checkpoint.cose`: "malformed" when it is not unpadded
  * canonical base64url or does not decode as a checkpoint, "invalid" when it
  * does not verify, else the octets and the signed fields, which are undefined
- * when no key covers it.
+ * when no key covers it or it is of a later form.
  */
 async function signedCheckpoint(
   stated: unknown,
@@ -139,7 +142,7 @@ async function signedCheckpoint(
   const signed = await signedCheckpointFields(cose, undefined, checkpointKeys);
   if (signed !== undefined) return { signed, cose };
   const refusal = await checkpointRefusal(cose, checkpointKeys);
-  if (refusal === "no-covering-key") return { signed: undefined, cose };
+  if (notRead(refusal)) return { signed: undefined, cose };
   // Refused as malformed before cll named a claims order, and still: a
   // witnessed checkpoint out of key order is not read as unchecked.
   return refusal === "malformed" || refusal === "claims-not-deterministic"
@@ -190,16 +193,24 @@ export async function verifyParentLogWitness(
     object(part) && object(part.checkpoint)
       ? decodeCose(part.checkpoint.cose)
       : undefined;
-  const parts = object(block)
-    ? [cose, stated(block.parent), stated(block.earlier)]
-    : [cose];
-  for (const part of parts)
-    if (await isEarlierForm(part, keys))
-      return {
-        ...result,
-        findings: [...result.findings, EARLIER_FORM_FINDING],
-      };
-  return result;
+  const own = object(block)
+    ? [stated(block.parent), stated(block.earlier)]
+    : [];
+  const findings = [...result.findings];
+  for (const part of [cose, ...own])
+    if (await isEarlierForm(part, keys)) {
+      findings.push(EARLIER_FORM_FINDING);
+      break;
+    }
+  // One of a later form was not read, so the result above is withheld.
+  for (const part of own)
+    if (await isLaterForm(part, keys)) {
+      findings.push(LATER_FORM_FINDING);
+      break;
+    }
+  return findings.length === result.findings.length
+    ? result
+    : { ...result, findings };
 }
 
 /** `verifyParentLogWitness` before the draft -01 label. */
@@ -218,8 +229,8 @@ async function unlabelledParentLogWitness(
     "verifying a parent log witness",
   );
 
-  // An earlier or parent checkpoint that no key covers leaves the block not
-  // shown, after every check that does not need its signed fields.
+  // An earlier or parent checkpoint that no key covers, or of a later form,
+  // leaves the block not shown, after every check that does not need its signed fields.
   let covered: SignedCheckpointFields | undefined = signed,
     coveredCose = cose;
   if (Object.hasOwn(block, "earlier")) {

@@ -130,6 +130,37 @@ export function labelledEarlierForm<
     ? claim
     : { ...claim, findings: [...claim.findings, EARLIER_FORM_FINDING] };
 }
+
+/**
+ * The finding for a checkpoint that states a later form's content type under a
+ * signature that holds. It was not read, so what rests on it is withheld:
+ * never verified, and never failed for its form.
+ */
+export const LATER_FORM_FINDING = "checkpoint_later_form";
+
+/**
+ * Whether `cose` is of a later form: cll's outcome `later-form`. A cll release
+ * without it calls the same checkpoint malformed.
+ */
+export async function isLaterForm(
+  cose: Uint8Array | undefined,
+  trustedKeys?: readonly TrustedKey[],
+): Promise<boolean> {
+  return (
+    cose !== undefined &&
+    (await checkpointRefusal(cose, trustedKeys)) === "later-form"
+  );
+}
+
+/**
+ * Whether a refusal says nothing about the statement's claims: no key covers
+ * it, or this version does not know its form.
+ */
+export const notRead = (
+  refusal: Awaited<ReturnType<CheckpointOutcome>> | undefined,
+): refusal is "no-covering-key" | "later-form" =>
+  refusal === "no-covering-key" || refusal === "later-form";
+
 type CheckpointOutcome = (
   cose: Uint8Array,
   trustedKeys?: readonly TrustedKey[],
@@ -140,6 +171,7 @@ type CheckpointOutcome = (
   | "malformed"
   | "claims-not-deterministic"
   | "earlier-form"
+  | "later-form"
 >;
 async function loadCheckpointOutcome(): Promise<CheckpointOutcome | undefined> {
   const module = (await loadCll()) as

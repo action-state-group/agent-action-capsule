@@ -61,6 +61,7 @@ HISTORY_UNVERIFIED = "unverified"
 #: the member carries ``checkpoint_earlier_form``.
 HISTORY_EARLIER_FORM = "earlier-form"
 _EARLIER_FORM_FINDING = "checkpoint_earlier_form"
+_LATER_FORM_FINDING = "checkpoint_later_form"
 _JOIN_STATES = frozenset({"agree", "mismatch", "unjoined", "one_sided"})
 
 _DIGEST_ERRORS = (FloatInDigestError, UnsafeIntegerError, TypeError, ValueError)
@@ -210,7 +211,9 @@ class ComposedJoinResult:
     key_sources: list = field(default_factory=list)
     history_times: HistoryTimes | None = None
     #: ``checkpoint_earlier_form`` when a member the join is derived from rests
-    #: on a checkpoint in the draft -01 form.
+    #: on a checkpoint in the draft -01 form; ``checkpoint_later_form`` when the
+    #: join is not derivable because a member's key would come from a checkpoint
+    #: of a form this version does not know.
     findings: list = field(default_factory=list)
 
 
@@ -371,6 +374,8 @@ def verify_composed(raw: Any, opts: ComposedOptions | None = None, coverage_inpu
         join_result.key_sources = _key_sources(j, by_id, views, opts)
         if join_result.derived and _rests_on_earlier_form(j.members, join_result.key_sources, by_id, result.members, opts):
             join_result.findings.append(_EARLIER_FORM_FINDING)
+        if not join_result.derived and _waits_on_later_form(join_result.key_sources, by_id, opts):
+            join_result.findings.append(_LATER_FORM_FINDING)
 
     if failed:
         result.status, result.findings = "fail", failed + withheld
@@ -795,6 +800,23 @@ def _rests_on_earlier_form(
         and _is_earlier_form(by_id[source.member].body.get("checkpoint"), opts.checkpoint_keys)
         for source in sources
     )
+
+
+def _waits_on_later_form(sources: list, by_id: dict, opts: ComposedOptions) -> bool:
+    """Whether a member has no key because the checkpoint it would be read from
+    is of a later form. A root record that states a ``signature`` or a
+    ``key_id`` never takes its key from the checkpoint."""
+    from .bundle import _is_later_form, is_empty_history
+
+    def waits(source: KeySource) -> bool:
+        m = by_id[source.member]
+        if source.source != KEY_SOURCE_NONE or not isinstance(m.body, Mapping) or m.history:
+            return False
+        record = _root_record(m)
+        keyless = is_empty_history(m.body) if record is None else "signature" not in record and "key_id" not in record
+        return keyless and _is_later_form(m.body.get("checkpoint"), opts.checkpoint_keys)
+
+    return any(waits(source) for source in sources)
 
 
 def _key_sources(j: _Join, by_id: dict, views: dict, opts: ComposedOptions) -> list:
