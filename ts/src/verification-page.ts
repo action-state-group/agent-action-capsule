@@ -628,8 +628,12 @@ export const VERIFICATION_BANNER_LINES = Object.freeze({
   incompleteNoList: "None of the bundle's checks failed, but some were not run",
   // A bundle whose own checks all passed is still incomplete while no outside
   // witness has vouched for the log: one statement, never a green tick or
-  // "Unchanged since it was sealed" standing alone (section 6.2).
-  noWitness: "No outside witness has vouched for this log",
+  // "Unchanged since it was sealed" standing alone (section 6.2). It is shown
+  // only when the file carries no witness receipt; a stub is none, because it
+  // never reached a witness. It is two sentences and, unlike the other lines,
+  // ends with a full stop.
+  noWitness:
+    "Not checked here: an outside witness. This file carries no witness receipt.",
   witnessUnchecked:
     "A witness receipt came with this log, but this page could not check it",
   witnessPartial: "An outside witness has vouched for only part of this log",
