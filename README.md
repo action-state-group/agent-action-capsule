@@ -216,6 +216,7 @@ says what a run must match to claim conformance to each draft.
 | [`provenance-mode-vectors/`](provenance-mode-vectors/) | vectors for the provenance modes |
 | [`examples/`](examples/) | runnable producer → verifier examples |
 | [`schemas/`](schemas/) | JSON Schemas for the record shapes, with their example checkers |
+| [`formal/`](formal/) | Lean 4 model of the Evidence Request replies, with a proof of non-equivocation |
 | [`docs/`](docs/) | supporting notes (interop, crosswalks, profiles) |
 | [`scripts/`](scripts/) | repository checks (scripts/check.sh runs CI's workflows locally; [AGENTS.md](AGENTS.md#before-every-push) lists the checks it skips) |
 | [`LICENSE`](LICENSE) | BCP 78/79 for the specification; Revised BSD for code components, except the Apache-2.0 paths listed in [LICENSING.md](LICENSING.md) section 3 |
