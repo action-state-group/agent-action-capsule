@@ -415,6 +415,19 @@ parent log's checkpoint is in that form. No result that failed, and no claim
 that had no record to run on (`no_records`), is labelled, including the two
 claims named above.
 
+When `checkpoint.cose` states the content type of a later checkpoint form that
+the verifier does not know, and its signature verifies under the key the
+verifier trusts for the log, the verifier MUST report the checkpoint result,
+interval coverage and per-record membership as withheld, labelled
+`checkpoint_later_form`, unless another check fails them. It MUST NOT report
+them as verified, or as failed because of the form. Interval coverage and
+per-record membership also carry `checkpoint_unverified`. Every other result
+that rests on that checkpoint is withheld with the same label. Here too, no
+result that failed, and no claim that had no record to run on (`no_records`),
+is labelled. All checks that do not need its payload still apply and can still
+fail, among them those of the log identifier and the key that its protected
+header names.
+
 For the third claim, every supplied record MUST either carry a membership entry
 within the declared interval or be explicitly listed in `completeness.missing`.
 A membership entry or record whose `seq` is outside the interval MUST be
@@ -2589,6 +2602,9 @@ Since -04:
 - A checkpoint in an earlier claims form whose signature verifies is labelled
   `checkpoint_earlier_form`, not verified and not unverified; a History anchor
   checkpoint in that form is `earlier-form` and keeps its join view.
+- A checkpoint in a later form that the verifier does not know, whose signature
+  verifies, is labelled `checkpoint_later_form`: what rests on it is withheld,
+  not verified and not failed ({{completeness}}).
 - Leaf formats: `completeness_certificate` and the `parent` block of
   `parent-log-witness/v1` each name the MMR leaf of their log in `leaf`.
   Without it the leaf is that of earlier revisions, so existing Bundles verify
